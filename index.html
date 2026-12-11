@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1e1e20">
+<title>Pixanim – animation 2D image par image</title>
+<meta name="claude:search" content="Pixanim est une application d'animation 2D image par image, dans l'esprit des carnets à feuilleter (flipbook). On y dessine chaque image avec des pinceaux, une gomme, un lasso, un pot de peinture et du texte, avec calques, pelure d'oignon, règles et son, puis on exporte un film MP4, un GIF ou des PNG. Interface sombre et rose corail, pensée pour le téléphone.">
+<link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M4 16L16 4l4 4L8 20z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></symbol>
+    <symbol id="i-brush" viewBox="0 0 24 24"><path d="M19 3l2 2-9.5 9.5-3-3z"/><path d="M8 12.5c-2.5 0-4 1.5-4 4 0 1.5-.8 2.5-2 3 3 1 7 .5 8.5-2 .8-1.5.5-3.5-.5-4.5z"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M14 4l6 6-9 9H6l-3-3z"/><path d="M9 9l6 6M11 19h9"/></symbol>
+    <symbol id="i-lasso" viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="8" ry="5"/><path d="M6 12.5c-1 2 .5 3.5 2 3.5s1.5 2-.5 4"/></symbol>
+    <symbol id="i-fill" viewBox="0 0 24 24"><path d="M5 11l7-7 7 7-7 7z"/><path d="M5 11h14"/><path d="M20 15s2 2.5 2 4a2 2 0 01-4 0c0-1.5 2-4 2-4z"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-first" viewBox="0 0 24 24"><path d="M5 5v14M19 5l-9 7 9 7z"/></symbol>
+    <symbol id="i-last" viewBox="0 0 24 24"><path d="M19 5v14M5 5l9 7-9 7z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-dup" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><rect x="4" y="4" width="12" height="12" rx="2"/><path d="M14 11v6M11 14h6"/></symbol>
+    <symbol id="i-fliph" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7L3 17h6zM15 7l6 10h-6z"/></symbol>
+    <symbol id="i-flipv" viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M7 9L17 3v6zM7 15l10 6v-6z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A9.6 9.6 0 0112 5c6 0 10 7 10 7a17 17 0 01-3.2 3.9M6.2 6.2C3.6 8 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.5-2"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16M8 5v4M12 5v4M16 5v4"/></symbol>
+    <symbol id="i-discover" viewBox="0 0 24 24"><path d="M5 19c0-4 1-8 5-11 3-2.2 7-3 9-3 0 2-.8 6-3 9-3 4-7 5-11 5z"/><path d="M5 19l6-6"/><circle cx="14.5" cy="9.5" r="1.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5S14 15 15 15h2a4 4 0 004-4c0-4.5-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+    <symbol id="i-paper" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="i-onion" viewBox="0 0 24 24"><circle cx="9" cy="13" r="6"/><circle cx="15" cy="11" r="6" opacity=".5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/></symbol>
+    <symbol id="i-picker" viewBox="0 0 24 24"><path d="M14 6l4 4M17 3l4 4-3 3-4-4z"/><path d="M14 8L5 17l-1 3 3-1 9-9"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/></symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/></symbol>
+    <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" stroke-dasharray="3 2"/></symbol>
+    <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L4 12l5 5M15 7l5 5-5 5"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L15 9M13 7l4 4"/><path d="M18 2v3M18 9v1M21.5 5.5h-3M15 5.5h-1M20 3.5l-1 1M20 7.5l-1-1"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+    <symbol id="i-font" viewBox="0 0 24 24"><path d="M3 19L8.5 5h1L15 19M5 14h8"/><path d="M21 19v-5.5a2.5 2.5 0 00-5 0M21 16.5h-3a2 2 0 000 4h3"/></symbol>
+    <symbol id="i-selrect" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2"/></symbol>
+    <symbol id="i-viewer" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 8.5v5l4-2.5z"/><path d="M8 21h8"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></symbol>
+    <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.5L20 18M8.5 16.5L20 6"/></symbol>
+    <symbol id="i-insert" viewBox="0 0 24 24"><rect x="9" y="5" width="11" height="14" rx="2"/><path d="M5 9v6M2 12h6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 0c0 2-2.5 2-2.5 4M12 17h.01"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 013 0V11M11 10V4.5a1.5 1.5 0 013 0V11M14 10.5V6a1.5 1.5 0 013 0v7c0 4-2.5 7-6 7-3 0-4.5-1.5-6-4l-1.8-3a1.5 1.5 0 012.6-1.5L8 13"/></symbol>
+  </defs>
+</svg>
+
+<!-- ============ ACCUEIL ============ -->
+<section id="home" class="screen active">
+  <header class="topbar">
+    <button class="ib" id="homeMenu" aria-label="Menu"><svg><use href="#i-menu"/></svg></button>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 32 32"><rect x="4" y="7" width="20" height="18" rx="3" fill="#ff5277"/><rect x="8" y="4" width="20" height="18" rx="3" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M14 9.5l7 3.5-7 3.5z" fill="#fff"/></svg></span><b>Pixanim</b></div>
+    <button class="ib" id="homeSearchBtn" aria-label="Rechercher"><svg><use href="#i-search"/></svg></button>
+  </header>
+  <div class="searchrow" id="searchRow" hidden><input id="homeSearch" type="search" placeholder="Rechercher un projet"></div>
+  <nav class="tabs" id="homeTabs">
+    <button class="tab on" data-tab="projects">Projets</button>
+    <button class="tab" data-tab="movies">Films</button>
+  </nav>
+  <div class="homebody">
+    <div id="projGrid" class="grid"></div>
+    <div id="movieGrid" class="grid" hidden></div>
+    <div id="discover" class="discover" hidden></div>
+  </div>
+  <footer class="bottomnav">
+    <button class="navb on" data-nav="anim"><svg><use href="#i-home"/></svg><span>Animations</span></button>
+    <button class="fab" id="newProjBtn" aria-label="Nouveau projet"><svg><use href="#i-plus"/></svg></button>
+    <button class="navb" data-nav="discover"><svg><use href="#i-discover"/></svg><span>Découvrir</span></button>
+  </footer>
+</section>
+
+<!-- ============ NOUVEAU PROJET ============ -->
+<section id="newproj" class="screen">
+  <div class="form">
+    <div class="formtop"><button class="ib" data-close="newproj" aria-label="Fermer"><svg><use href="#i-close"/></svg></button><span id="npTitle"></span></div>
+    <label class="lab" for="npName">Nom du projet</label>
+    <input id="npName" class="bigin" maxlength="40" placeholder="Nommez votre animation">
+    <div class="lab">Choisissez l'arrière-plan</div>
+    <div class="bgprev" id="npBg">
+      <div class="bgbtns">
+        <button class="ib" id="npPaper" aria-label="Papiers"><svg><use href="#i-paper"/></svg></button>
+        <button class="ib" id="npColor" aria-label="Couleur"><svg><use href="#i-palette"/></svg></button>
+        <button class="ib" id="npImage" aria-label="Image"><svg><use href="#i-image"/></svg></button>
+        <button class="ib" id="npCamera" aria-label="Photo"><svg><use href="#i-camera"/></svg></button>
+      </div>
+    </div>
+    <div class="lab">Format</div>
+    <button class="row" id="npSizeBtn"><span>Choisissez la taille du canevas</span><b id="npSizeVal"></b></button>
+    <button class="row" id="npFpsBtn"><span>Choisissez le nombre d'images par seconde</span><b id="npFpsVal"></b></button>
+    <div class="grow"></div>
+    <button class="cta" id="npCreate">Créer un projet</button>
+  </div>
+</section>
+
+<!-- Taille du canevas -->
+<section id="sizes" class="screen sub">
+  <div class="formtop"><button class="ib" data-close="sizes" aria-label="Retour"><svg><use href="#i-back"/></svg></button><span>Taille de la zone</span></div>
+  <div class="dims">
+    <div><small>Largeur</small><input id="szW" type="number" min="16" max="4096" inputmode="numeric"><i>px</i></div>
+    <button class="ib on" id="szLink" aria-label="Lier les proportions">∞</button>
+    <div><small>Hauteur</small><input id="szH" type="number" min="16" max="4096" inputmode="numeric"><i>px</i></div>
+  </div>
+  <div id="sizeList" class="list"></div>
+</section>
+
+<!-- Images par seconde -->
+<section id="fpsScreen" class="screen sub">
+  <div class="formtop"><button class="ib" data-close="fpsScreen" aria-label="Retour"><svg><use href="#i-back"/></svg></button><span>Images par seconde</span></div>
+  <canvas id="fpsDemo" width="320" height="260"></canvas>
+  <p class="fpsinfo" id="fpsInfo"></p>
+  <div class="wheel" id="fpsWheel"></div>
+</section>
+
+<!-- Arrière-plans -->
+<section id="bgScreen" class="screen sub">
+  <div class="formtop"><button class="ib" data-close="bgScreen" aria-label="Retour"><svg><use href="#i-back"/></svg></button><span>Arrière-plans</span></div>
+  <div class="list pad" id="bgList"></div>
+</section>
+
+<!-- ============ ÉDITEUR ============ -->
+<section id="editor" class="screen">
+  <header class="etop">
+    <button class="ib" id="eBack" aria-label="Retour aux projets"><svg><use href="#i-back"/></svg></button>
+    <button class="ib" id="eRuler" aria-label="Règles et guides"><svg><use href="#i-ruler"/></svg></button>
+    <button class="ib" id="eCopy" aria-label="Copier"><svg><use href="#i-copy"/></svg></button>
+    <button class="ib" id="ePaste" aria-label="Coller"><svg><use href="#i-paste"/></svg></button>
+    <button class="ib" id="eUndo" aria-label="Annuler"><svg><use href="#i-undo"/></svg></button>
+    <button class="ib" id="eRedo" aria-label="Rétablir"><svg><use href="#i-redo"/></svg></button>
+    <button class="ib" id="eMoveCanvas" aria-label="Déplacer le canevas"><svg><use href="#i-move"/></svg></button>
+    <button class="ib" id="eMore" aria-label="Plus d'options"><svg><use href="#i-more"/></svg></button>
+  </header>
+  <div class="toolrow" id="toolRow">
+    <div class="pill" id="toolPill">
+      <button class="tb" data-tool="brush" aria-label="Pinceau"><svg><use href="#i-brush"/></svg></button>
+      <button class="tb" data-tool="eraser" aria-label="Gomme"><svg><use href="#i-eraser"/></svg></button>
+      <button class="tb" data-tool="lasso" aria-label="Lasso"><svg><use href="#i-lasso"/></svg></button>
+      <button class="tb" data-tool="fill" aria-label="Remplissage"><svg><use href="#i-fill"/></svg></button>
+      <button class="tb" data-tool="text" aria-label="Texte"><svg><use href="#i-text"/></svg></button>
+    </div>
+    <div class="pill" id="optPill" hidden></div>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="badge" id="infoBadge" hidden></div>
+    <button class="resetview" id="resetView" hidden>Recentrer</button>
+    <div class="popover" id="popover" hidden></div>
+  </div>
+  <div class="actionbar" id="actionBar" hidden></div>
+  <div class="transport">
+    <button class="ib" id="eAudio" aria-label="Son"><svg><use href="#i-music"/></svg></button>
+    <div class="tc">
+      <button class="ib" id="eFirst" aria-label="Première image"><svg><use href="#i-first"/></svg></button>
+      <button class="ib play" id="ePlay" aria-label="Lecture"><svg><use href="#i-play"/></svg></button>
+      <button class="ib" id="eLast" aria-label="Dernière image"><svg><use href="#i-last"/></svg></button>
+    </div>
+    <button class="ib" id="eLayers" aria-label="Calques"><svg><use href="#i-layers"/></svg><b id="layerBadge">1</b></button>
+  </div>
+  <div class="strip" id="strip"></div>
+</section>
+
+<!-- Feuille du bas générique -->
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" hidden></div>
+<section class="screen sub" id="full"></section>
+<div class="dialog" id="dialog" hidden></div>
+<div class="viewer" id="viewer" hidden>
+  <canvas id="viewerCanvas"></canvas>
+  <div class="vbar"><button class="ib" id="viewerClose" aria-label="Fermer"><svg><use href="#i-close"/></svg></button><span id="viewerInfo"></span><button class="ib" id="viewerPlay" aria-label="Lecture"><svg><use href="#i-pause"/></svg></button></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="fileIn" hidden>
+
+<script src="js/util.js"></script>
+<script src="js/store.js"></script>
+<script src="js/brushes.js"></script>
+<script src="js/color.js"></script>
+<script src="js/encoders.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+<script>
+  /* Hors connexion : seulement sur un vrai site (https), pas dans un cadre intégré */
+  try { if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window.self) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+</script>
+</body>
+</html>

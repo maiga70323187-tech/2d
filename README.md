@@ -1,0 +1,51 @@
+# Pixanim – animation 2D image par image
+
+Application web d'animation 2D « flipbook », pensée d'abord pour le téléphone. Elle fonctionne dans le navigateur, sans compte ni serveur : les projets sont enregistrés sur l'appareil.
+
+## Lancer l'application
+
+- **Sur un ordinateur** : ouvrir `index.html`, ou mieux, servir le dossier (`python3 -m http.server` puis http://localhost:8000).
+- **En ligne (recommandé pour le téléphone)** : activer GitHub Pages sur ce dépôt (Settings → Pages → branche). Sur Android, menu du navigateur → « Ajouter à l'écran d'accueil » : l'application s'installe et marche hors connexion.
+
+## Fonctionnalités
+
+| Domaine | Contenu |
+|---|---|
+| Accueil | Onglets Projets / Films, recherche, menu par projet (renommer, dupliquer, sauvegarde .json, supprimer), onglet Découvrir (tutoriels, projet d'exemple) |
+| Nouveau projet | Nom, arrière-plan (couleurs, papiers, ciels, transparent, image, photo), 15 formats (YouTube, Instagram, TikTok, Statut WhatsApp…) ou taille libre, 1 à 60 images/s avec démonstration de la balle |
+| Outils | Pinceau (21 pinceaux), gomme (3 types), lasso libre ou rectangulaire, pot de peinture (tolérance, tous les calques), texte (7 polices) |
+| Réglages du trait | Taille, opacité, lissage (stabilisateur), pression du stylet ou simulée par la vitesse |
+| Couleurs | Roue, classique, harmonies, valeurs (TSL, RVB, hexadécimal), nuanciers modifiables, couleurs récentes, pipette |
+| Règles | Droite, cercle, rectangle, symétrie (miroir), verrouillage |
+| Transformation | Déplacer, redimensionner, pivoter, miroirs, copier/coller, retirer un fond uni |
+| Images | Ajouter, dupliquer, insérer, copier/coller, déplacer, supprimer, effacer le calque |
+| Calques | Jusqu'à 10 : visibilité, verrou, opacité, 10 modes de fusion, renommer, dupliquer, monter/descendre, fusionner |
+| Aides | Pelure d'oignon (avant/après, couleurs, opacité), grille, visionneuse plein écran |
+| Import | Image, photo, vidéo découpée en images sur un calque (rotoscopie) |
+| Son | Import d'un fichier audio, enregistrement au micro synchronisé, décalage et volume |
+| Export | MP4 (ou WebM selon le navigateur) avec son, GIF animé, séquence PNG en .zip, image PNG ; taille de sortie, répétitions, fond transparent, filigrane facultatif |
+| Gestes | 2 doigts : zoom/rotation/déplacement ; tap 2 doigts : annuler ; tap 3 doigts : rétablir ; raccourcis clavier |
+
+## À savoir
+
+- Interface et identité visuelle originales : la logique d'usage s'inspire des applications de flipbook courantes, mais le nom, le logo, les icônes, les textes et les pinceaux sont propres à Pixanim.
+- Polices sous licence SIL Open Font (voir `fonts/`).
+- Le détourage automatique par intelligence artificielle n'est pas reproduit ; il est remplacé par « Retirer le fond uni ».
+- Les projets restent dans le navigateur de l'appareil : utilisez « Exporter une sauvegarde » pour les conserver ou les transférer.
+
+## Structure
+
+```
+index.html          écrans et icônes
+css/app.css         thème sombre, accent rose corail
+js/util.js          utilitaires, dialogues, téléchargements
+js/store.js         stockage IndexedDB
+js/brushes.js       moteur de pinceaux
+js/color.js         sélecteur de couleurs
+js/encoders.js      GIF, ZIP, vidéo
+js/editor.js        canevas, saisie, outils, historique, lecture
+js/tools.js         règles, texte, import image/vidéo, calques, son
+js/ui.js            barres et panneaux de l'éditeur
+js/export.js        « Créer le film »
+js/app.js           accueil, création de projet, Découvrir
+```

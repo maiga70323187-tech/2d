@@ -1,0 +1,11 @@
+/* Pixanim – cache hors connexion */
+const CACHE = 'pixanim-v1';
+const FILES = ['./', './index.html', './css/app.css', './js/util.js', './js/store.js', './js/brushes.js', './js/color.js', './js/encoders.js', './js/editor.js', './js/tools.js', './js/ui.js', './js/export.js', './js/app.js',
+  './fonts/Poppins-Regular.ttf', './fonts/Poppins-Medium.ttf', './fonts/Poppins-SemiBold.ttf', './fonts/Poppins-Bold.ttf', './fonts/PatrickHand-Regular.ttf', './fonts/Caveat.ttf', './fonts/Bangers-Regular.ttf',
+  './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(ca => ca.put(e.request, c)); return r; }).catch(() => caches.match(e.request)));
+});
