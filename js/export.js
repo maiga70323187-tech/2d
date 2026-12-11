@@ -62,7 +62,7 @@
         $('#xTr', f).hidden = st.fmt === 'video';
         $('#xTr .sw', f).classList.toggle('on', st.transparent); $('#xWm .sw', f).classList.toggle('on', st.watermark);
         $('#xFoot', f).textContent = foot();
-        $('#xNote', f).textContent = st.fmt === 'video' ? `L'enregistrement se fait en temps réel (${(P.frames.length * st.loops / P.fps).toFixed(1).replace('.', ',')} s). ${P.audio && E.audioBuf ? 'Le son est inclus.' : ''}` : st.fmt === 'gif' ? 'GIF en boucle, 256 couleurs, sans son.' : 'Une image PNG par image d\'animation, dans une archive .zip.';
+        $('#xNote', f).textContent = st.fmt === 'video' ? `L'enregistrement se fait en temps réel (${(P.frames.length * st.loops / P.fps).toFixed(1).replace('.', ',')} s). ${PA.Audio.hasAudio() ? 'La bande son de la timeline est incluse.' : ''}` : st.fmt === 'gif' ? 'GIF en boucle, 256 couleurs, sans son.' : 'Une image PNG par image d\'animation, dans une archive .zip.';
       };
       $('#xClose', f).onclick = PA.closeFull;
       $('#xSize', f).onchange = e => (st.scale = +e.target.value);
@@ -98,6 +98,7 @@
         }
         blob = PA.Enc.makeZip(files); ext = 'zip';
       } else {
+        let mix = null; try { mix = PA.Audio.hasAudio() ? await PA.Audio.mixdown(st.loops) : null; } catch (e) { console.warn(e); }
         const total = n * st.loops, out = makeCanvas(W, H), oc = out.getContext('2d');
         const cache = new Map(); let next = 0, stop = false;
         const producer = (async () => { while (next < total && !stop) { if (cache.size >= 24) { await PA.sleep(4); continue; } const k = next++; cache.set(k, await renderFrame(k % n, W / P.w, { watermark: st.watermark })); } })();
@@ -106,7 +107,7 @@
         blob = await PA.Enc.recordVideo({
           canvas: out, fps: P.fps, total,
           draw: k => { const fr = cache.get(k) || last; if (fr) { oc.drawImage(fr, 0, 0); last = fr; } cache.delete(k); },
-          audio: P.audio && E.audioBuf ? { buffer: E.audioBuf, startSec: (P.audio.offset || 0) / P.fps, volume: P.audio.volume ?? 1 } : null,
+          audio: mix ? { buffer: mix, startSec: 0, volume: 1 } : null,
           onProgress: f => prog.set(f)
         });
         stop = true; await producer;

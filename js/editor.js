@@ -13,7 +13,7 @@
     },
     view: { s: 1, r: 0, tx: 0, ty: 0, fit: 1 }, moveMode: false,
     hist: [], fut: [], flats: new Map(), flatScale: 1, floating: null, guide: null, clip: null,
-    playing: false, dirtyMeta: false, pendingDel: new Set(), audioBuf: null
+    playing: false, dirtyMeta: false, pendingDel: new Set()
   };
   const ckey = (fid, lid) => E.proj.id + '/' + fid + '/' + lid;
   const curFrame = () => E.proj.frames[E.fi];
@@ -72,7 +72,7 @@
   E.cloneCanvas = cloneCanvas;
 
   /* ======================= Images aplaties (lecture, oignon, vignettes) ======================= */
-  function invalidateFlat(fid) { E.flats.delete(fid); thumbSoon(fid); }
+  function invalidateFlat(fid) { E.flats.delete(fid); thumbSoon(fid); PA.Timeline && PA.Timeline.redrawSoon(); }
   E.invalidateFlat = invalidateFlat;
   async function getFlat(fid) {
     let f = E.flats.get(fid); if (f) return f;
@@ -644,7 +644,7 @@
     strip.innerHTML = P.frames.map((f, i) => `<button class="fr${i === E.fi ? ' on' : ''}" data-fid="${f.id}" data-i="${i}" aria-label="Image ${i + 1}"><canvas width="${w * dp}" height="${h * dp}" style="width:${w}px"></canvas><i>${i + 1}</i></button>`).join('') +
       `<button class="fr add" id="addFrame" style="width:${w}px" aria-label="Ajouter une image">${icon('plus')}</button>`;
     P.frames.forEach(f => thumbQ.add(f.id)); runThumbs();
-    markStripScroll();
+    markStripScroll(); PA.Timeline && PA.Timeline.redraw();
   }
   E.drawStrip = drawStrip;
   function markStripScroll() { const on = strip.querySelector('.fr.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
@@ -738,6 +738,7 @@
       const lp = Math.floor((start + k) / n);
       if (lp !== loops) { loops = lp; PA.Audio && PA.Audio.start(0); }
       if (idx !== lastIdx) { lastIdx = idx; E.playFrame = idx; render(); PA.UI.markStrip(idx, true); }
+      PA.Timeline && PA.Timeline.follow(((start / fps + el) % (n / fps)));
       playRAF = requestAnimationFrame(tick);
     };
     tick();
@@ -782,19 +783,21 @@
   E.open = async (proj) => {
     loadPrefs();
     E.proj = proj; E.cells = new Map(); E.flats = new Map(); E.fi = 0; E.li = Math.max(0, proj.layers.length - 1);
-    E.hist = []; E.fut = []; E.floating = null; E.guide = null; E.pendingDel = new Set(); E.audioBuf = null;
+    E.hist = []; E.fut = []; E.floating = null; E.guide = null; E.pendingDel = new Set();
     proj.onion = Object.assign({ on: true, prev: 1, next: 0, opacity: 0.35, tint: true, prevColor: '#FF3B5C', nextColor: '#2FA84F' }, proj.onion || {});
     proj.grid = Object.assign({ on: false, size: Math.round(proj.h / 12), opacity: 0.35, color: '#4D96FF' }, proj.grid || {});
     E.flatScale = Math.min(1, FLAT_MAX / Math.max(proj.w, proj.h));
     const blobs = await PA.DB.cellsByPrefix(proj.id + '/');
-    for (const [k, b] of blobs) { if (k.endsWith('/~audio')) continue; E.cells.set(k, { cv: null, blob: b, dirty: false }); }
-    PA.Audio && await PA.Audio.load(blobs.get(proj.id + '/~audio') || null);
+    for (const [k, b] of blobs) { if (k.includes('/~audio')) continue; E.cells.set(k, { cv: null, blob: b, dirty: false }); }
+    PA.Timeline && PA.Timeline.reset();
+    PA.Audio && await PA.Audio.loadProject(blobs);
     VW = 0; await buildBackground();
     PA.UI.enterEditor();
     resize(); await gotoFrame(0); drawStrip(); updateUndo();
   };
   E.close = async () => {
-    E.stop(); await commitFloating(); await E.saveNow();
+    if (PA.Audio && PA.Audio.rec) await PA.Audio.rec.stop();
+    E.stop(); await commitFloating(); PA.Timeline && PA.Timeline.reset(); await E.saveNow();
     E.proj = null; E.cells = new Map(); E.flats = new Map(); tintCache.clear();
   };
 

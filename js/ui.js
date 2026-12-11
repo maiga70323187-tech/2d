@@ -13,12 +13,13 @@
     if (!bound) { bind(); bound = true; }
     UI.selectTool(E.tool, true); UI.showActionBar(null); UI.updateHeader(); $('#eRuler').classList.toggle('on', false); $('#eMoveCanvas').classList.toggle('on', E.moveMode);
   };
-  UI.updateHeader = () => { if (!E.proj) return; $('#layerBadge').textContent = E.proj.layers.length; E.updateUndo(); $('#eAudio').classList.toggle('on', !!E.proj.audio); };
+  UI.updateHeader = () => { if (!E.proj) return; $('#layerBadge').textContent = E.proj.layers.length; E.updateUndo(); const tl = PA.Timeline && PA.Timeline.isOpen; $('#eAudio').classList.toggle('on', !!tl); $('#eAudio').classList.toggle('dot', !tl && PA.Audio.hasAudio()); };
   UI.setPlaying = p => { $('#ePlay use').setAttribute('href', p ? '#i-pause' : '#i-play'); $('#ePlay').setAttribute('aria-label', p ? 'Pause' : 'Lecture'); };
   UI.markStrip = (idx = E.fi, playing) => {
     $$('#strip .fr[data-i]').forEach(b => b.classList.toggle('on', +b.dataset.i === idx));
     const on = $(`#strip .fr[data-i="${idx}"]`); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: playing ? 'auto' : 'smooth' });
     if (!playing && UI.bar === 'frame') UI.showActionBar('frame');
+    PA.Timeline && PA.Timeline.sync();
   };
 
   /* ======================= Outils ======================= */
@@ -162,7 +163,7 @@
       <button class="mi" data-m="image">${icon('image')}<span>Ajouter une image</span></button>
       <button class="mi" data-m="photo">${icon('camera')}<span>Prendre une photo</span></button>
       <button class="mi" data-m="video">${icon('video')}<span>Ajouter une vidéo</span></button>
-      <button class="mi" data-m="audio">${icon('music')}<span>Son</span>${P.audio ? `<small>${esc(P.audio.name || '')}</small>` : ''}</button>
+      <button class="mi" data-m="audio">${icon('timeline')}<span>Timeline et son</span>${PA.Audio.hasAudio() ? `<small>${P.clips.length} son${P.clips.length > 1 ? 's' : ''}</small>` : ''}</button>
       <button class="mi" data-m="png">${icon('download')}<span>Exporter l'image actuelle (PNG)</span></button>
       <button class="mi" data-m="draw">${icon('settings')}<span>Réglages de dessin</span></button>
       <button class="mi" data-m="help">${icon('help')}<span>Gestes et raccourcis</span></button>
@@ -174,7 +175,7 @@
         closeSheet();
         ({
           settings: settingsSheet, viewer: viewer, onionEdit: onionSheet, gridEdit: gridSheet, image: () => PA.Tools.addImage(), photo: () => PA.Tools.addImage(true),
-          video: () => PA.Tools.addVideo(), audio: audioSheet, png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open()
+          video: () => PA.Tools.addVideo(), audio: () => PA.Timeline.open(), png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open()
         })[m]();
       };
     });
@@ -251,28 +252,7 @@
     const P = E.proj, cv = await PA.Export.renderFrame(E.fi, 1, { transparent: P.bg.type === 'transparent' });
     const b = await PA.canvasToBlob(cv); PA.saveFile(b, `${P.name || 'image'}-${E.fi + 1}.png`);
   }
-  function audioSheet() {
-    const P = E.proj, A = P.audio;
-    let recording = null;
-    openSheet(`<h3>Son</h3>
-      <p style="font-size:13px;color:var(--mute);margin:0 0 6px">${A ? 'Piste : <b style="color:var(--ink)">' + esc(A.name || 'son') + '</b>' + (E.audioBuf ? ` (${E.audioBuf.duration.toFixed(1).replace('.', ',')} s)` : '') : 'Aucune piste. Ajoutez une musique, un bruitage ou votre voix.'}</p>
-      <button class="mi" id="auImp">${icon('upload')}<span>Importer un fichier audio</span></button>
-      <button class="mi" id="auRec">${icon('mic')}<span id="auRecL">Enregistrer au micro (depuis l'image actuelle)</span></button>
-      ${A ? `${rangeRow('auOff', 'Démarrer à l\'image', (A.offset || 0) + 1, 1, Math.max(1, P.frames.length), v => v)}
-      ${rangeRow('auVol', 'Volume', Math.round((A.volume ?? 1) * 100), 0, 100, v => v + ' %')}
-      <button class="mi" id="auDel">${icon('trash')}<span>Supprimer le son</span></button>` : ''}`, s => {
-      $('#auImp', s).onclick = async () => { closeSheet(); await PA.Audio.importFile(); UI.updateHeader(); };
-      $('#auRec', s).onclick = async () => {
-        if (recording) { await recording.stop(); recording = null; closeSheet(); UI.updateHeader(); toast('Voix enregistrée'); return; }
-        recording = await PA.Audio.record(); if (recording) { $('#auRecL', s).textContent = '■ Arrêter l\'enregistrement'; $('#auRec', s).style.color = 'var(--acc)'; }
-      };
-      if (A) {
-        bindRange(s, 'auOff', v => v, v => { A.offset = v - 1; changed(); });
-        bindRange(s, 'auVol', v => v + ' %', v => { A.volume = v / 100; changed(); });
-        $('#auDel', s).onclick = async () => { await PA.Audio.remove(); closeSheet(); UI.updateHeader(); toast('Son supprimé'); };
-      }
-    }, () => { if (recording) recording.stop(); });
-  }
+
 
   /* ---------- Calques ---------- */
   function layersSheet() {
@@ -371,7 +351,7 @@
     $('#eMoveCanvas').onclick = () => { E.moveMode = !E.moveMode; $('#eMoveCanvas').classList.toggle('on', E.moveMode); toast(E.moveMode ? 'Un doigt déplace le canevas' : 'Mode dessin'); };
     $('#resetView').onclick = () => E.fitView();
     $('#eMore').onclick = () => { E.closePopover(); moreSheet(); };
-    $('#eAudio').onclick = () => audioSheet();
+    $('#eAudio').onclick = () => PA.Timeline.toggle();
     $('#eLayers').onclick = () => layersSheet();
     $('#ePlay').onclick = () => E.play();
     $('#eFirst').onclick = () => { E.stop(); E.gotoFrame(0); };

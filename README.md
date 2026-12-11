@@ -22,7 +22,9 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 | Calques | Jusqu'à 10 : visibilité, verrou, opacité, 10 modes de fusion, renommer, dupliquer, monter/descendre, fusionner |
 | Aides | Pelure d'oignon (avant/après, couleurs, opacité), grille, visionneuse plein écran |
 | Import | Image, photo, vidéo découpée en images sur un calque (rotoscopie) |
-| Son | Import d'un fichier audio, enregistrement au micro synchronisé, décalage et volume |
+| Timeline | Piste vidéo (vignettes des images) + jusqu'à 4 pistes audio ; défilement à la tête de lecture avec écoute, zoom (boutons, pincement, Ctrl + molette), lecture synchronisée |
+| Son | Import de fichiers audio ou du son d'une vidéo, enregistrement au micro pendant la lecture ; déplacer, raccourcir (poignées), couper à la tête de lecture, dupliquer, supprimer, volume 0–200 %, fondus d'entrée/sortie, couper une piste ; export de la bande son en WAV ; annuler/rétablir |
+| Icônes | Jeu d'icônes duotone homogène (trait 1,8 px + aplats légers), dessiné pour Pixanim |
 | Export | MP4 (ou WebM selon le navigateur) avec son, GIF animé, séquence PNG en .zip, image PNG ; taille de sortie, répétitions, fond transparent, filigrane facultatif |
 | Gestes | 2 doigts : zoom/rotation/déplacement ; tap 2 doigts : annuler ; tap 3 doigts : rétablir ; raccourcis clavier |
 
@@ -44,7 +46,8 @@ js/brushes.js       moteur de pinceaux
 js/color.js         sélecteur de couleurs
 js/encoders.js      GIF, ZIP, vidéo
 js/editor.js        canevas, saisie, outils, historique, lecture
-js/tools.js         règles, texte, import image/vidéo, calques, son
+js/tools.js         règles, texte, import image/vidéo, calques
+js/timeline.js      timeline, moteur audio (mixage, fondus, WAV)
 js/ui.js            barres et panneaux de l'éditeur
 js/export.js        « Créer le film »
 js/app.js           accueil, création de projet, Découvrir

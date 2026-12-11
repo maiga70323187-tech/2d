@@ -145,16 +145,18 @@
         html: `<p>Chaque image de la vidéo sera placée sur un nouveau calque « Vidéo », à partir de l'image actuelle. Idéal pour décalquer un mouvement.</p>
         <div class="fld"><span>Début <b id="vsL">0,0 s</b></span><input type="range" id="vs" min="0" max="${Math.max(0, dur - 0.05).toFixed(2)}" step="0.05" value="0"></div>
         <div class="fld"><span>Nombre d'images <b id="vnL">${Math.min(maxN, 48)}</b></span><input type="range" id="vn" min="1" max="${maxN}" value="${Math.min(maxN, 48)}"></div>
-        <div class="fld"><span>Opacité du calque <b id="voL">50 %</b></span><input type="range" id="vo" min="10" max="100" value="50"></div>`,
+        <div class="fld"><span>Opacité du calque <b id="voL">50 %</b></span><input type="range" id="vo" min="10" max="100" value="50"></div>
+        <label class="chk"><input type="checkbox" id="vsnd" checked> Importer aussi le son dans la timeline</label>`,
         onOpen: (box, setVal) => {
           const s = $('#vs', box), n = $('#vn', box), o = $('#vo', box);
           const upd = () => { $('#vsL', box).textContent = (+s.value).toFixed(1).replace('.', ',') + ' s'; const mx = Math.max(1, Math.min(240, Math.floor((dur - s.value) * P.fps))); n.max = mx; if (+n.value > mx) n.value = mx; $('#vnL', box).textContent = n.value; $('#voL', box).textContent = o.value + ' %'; [s, n, o].forEach(PA.paintRange); };
           [s, n, o].forEach(i => (i.oninput = upd)); upd();
-          setVal(() => ({ start: +s.value, n: +n.value, op: +o.value / 100 }));
+          setVal(() => ({ start: +s.value, n: +n.value, op: +o.value / 100, snd: $('#vsnd', box).checked }));
         }
       });
       if (!opts) { URL.revokeObjectURL(url); return; }
       await E.commitFloating();
+      const startSec = E.fi / P.fps;
       const L = PA.Layers.add('Vidéo', true); L.opacity = opts.op;
       const prog = PA.progress('Import de la vidéo…');
       try {
@@ -169,7 +171,8 @@
         }
       } finally { prog.close(); URL.revokeObjectURL(url); }
       E.clearHistory(); await E.afterFrames(); E.flats.clear(); E.drawStrip();
-      toast(`${opts.n} images importées sur le calque « Vidéo »`);
+      let snd = null; if (opts.snd) snd = await PA.Audio.addFromBlob(f, f.name, startSec, opts.start, opts.n / P.fps, true);
+      toast(`${opts.n} images importées sur le calque « Vidéo »${snd ? ' + son' : ''}`);
     }
   };
   PA.Tools = Tools;
@@ -228,39 +231,4 @@
   };
   PA.Layers = Layers;
 
-  /* ======================= Son ======================= */
-  let actx = null, src = null, gain = null, rec = null;
-  const ctx = () => (actx = actx || new (window.AudioContext || window.webkitAudioContext)());
-  const Audio = {
-    async load(blob) {
-      E.audioBlob = blob; E.audioBuf = null;
-      if (!blob) return;
-      try { E.audioBuf = await ctx().decodeAudioData(await blob.arrayBuffer()); } catch (e) { console.warn(e); toast('Son illisible'); }
-    },
-    async setBlob(blob, name) {
-      await PA.DB.putMany([[E.proj.id + '/~audio', blob]]);
-      E.proj.audio = Object.assign({ offset: 0, volume: 1 }, E.proj.audio || {}, { name });
-      await Audio.load(blob); E.dirtyMeta = true; E.saveSoon();
-    },
-    async importFile() { const f = await PA.pickFile('audio/*'); if (!f) return; await Audio.setBlob(f, f.name); if (E.audioBuf) toast('Son ajouté'); },
-    async remove() { Audio.stop(); await PA.DB.putMany([[E.proj.id + '/~audio', null]]); E.proj.audio = null; E.audioBuf = null; E.audioBlob = null; E.saveSoon(); },
-    start(frame) {
-      Audio.stop(); const A = E.proj.audio; if (!E.audioBuf || !A) return;
-      const c = ctx(); c.resume && c.resume();
-      src = c.createBufferSource(); src.buffer = E.audioBuf; gain = c.createGain(); gain.gain.value = A.volume ?? 1; src.connect(gain); gain.connect(c.destination);
-      const t = (frame - (A.offset || 0)) / E.proj.fps;
-      if (t >= 0) { if (t < E.audioBuf.duration) src.start(0, t); else src = null; } else src.start(c.currentTime - t);
-    },
-    stop() { if (src) { try { src.stop(); } catch (e) { } src = null; } },
-    async record() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast('Micro indisponible ici'); return null; }
-      let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { toast('Accès au micro refusé'); return null; }
-      const r = new MediaRecorder(stream), chunks = []; r.ondataavailable = e => e.data.size && chunks.push(e.data);
-      const startFrame = E.fi; r.start();
-      if (E.proj.frames.length > 1) E.play();
-      rec = { stop: () => new Promise(res => { r.onstop = async () => { stream.getTracks().forEach(t => t.stop()); E.stop(); const b = new Blob(chunks, { type: r.mimeType || 'audio/webm' }); E.proj.audio = { name: 'Enregistrement', offset: startFrame, volume: 1 }; await Audio.setBlob(b, 'Enregistrement micro'); rec = null; res(); }; r.stop(); }) };
-      return rec;
-    }
-  };
-  PA.Audio = Audio;
 })(window.PA);
