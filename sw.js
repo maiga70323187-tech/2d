@@ -1,6 +1,6 @@
 /* Pixanim – cache hors connexion */
-const CACHE = 'pixanim-v2';
-const FILES = ['./', './index.html', './css/app.css', './js/util.js', './js/store.js', './js/brushes.js', './js/color.js', './js/encoders.js', './js/editor.js', './js/tools.js', './js/timeline.js', './js/ui.js', './js/export.js', './js/app.js',
+const CACHE = 'pixanim-v3';
+const FILES = ['./', './index.html', './css/app.css', './js/util.js', './js/store.js', './js/brushes.js', './js/color.js', './js/encoders.js', './js/editor.js', './js/tools.js', './js/timeline.js', './js/ui.js', './js/export.js', './js/montage-engine.js', './js/montage.js', './js/app.js',
   './fonts/Poppins-Regular.ttf', './fonts/Poppins-Medium.ttf', './fonts/Poppins-SemiBold.ttf', './fonts/Poppins-Bold.ttf', './fonts/PatrickHand-Regular.ttf', './fonts/Caveat.ttf', './fonts/Bangers-Regular.ttf',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

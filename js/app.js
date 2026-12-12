@@ -18,17 +18,18 @@
   App.refresh = async () => {
     const showDisc = nav === 'discover';
     $('#homeTabs').hidden = showDisc; $('#discover').hidden = !showDisc;
-    $('#projGrid').hidden = showDisc || tab !== 'projects'; $('#movieGrid').hidden = showDisc || tab !== 'movies';
+    $('#projGrid').hidden = showDisc || tab === 'movies'; $('#movieGrid').hidden = showDisc || tab !== 'movies';
     $$('.navb').forEach(b => b.classList.toggle('on', b.dataset.nav === nav));
     $$('#homeTabs .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     if (showDisc) return renderDiscover();
-    if (tab === 'projects') {
+    if (tab === 'projects' || tab === 'montages') {
       let ps = []; try { ps = await PA.DB.all('projects'); } catch (e) { }
+      ps = ps.filter(p => tab === 'montages' ? p.type === 'montage' : p.type !== 'montage');
       ps.sort((a, b) => (b.updated || 0) - (a.updated || 0));
       if (query) ps = ps.filter(p => (p.name || '').toLowerCase().includes(query));
       $('#projGrid').innerHTML = ps.length ? ps.map(p => `<div class="card" data-p="${esc(p.id)}"><button class="thumb" data-open aria-label="Ouvrir ${esc(p.name)}" style="aspect-ratio:${p.w}/${p.h}">${p.thumb ? `<img src="${p.thumb}" alt="">` : ''}
-          <span class="tags"><i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i></span></button><span class="more" data-menu role="button" aria-label="Options">${icon('more')}</span><div class="nm">${esc(p.name)}</div></div>`).join('')
-        : `<div class="empty"><b>${query ? 'Aucun projet trouvé' : 'Aucune animation pour l\'instant'}</b>${query ? '' : 'Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre premier projet, ou ouvrez « Découvrir » pour un exemple.'}</div>`;
+          <span class="tags">${p.type === 'montage' ? `<i class="mcard-tag">${esc(p.ratio)}</i><i>${PA.fmtDur(Math.round((p.dur || 0) * 10), 10)}</i>` : `<i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i>`}</span></button><span class="more" data-menu role="button" aria-label="Options">${icon('more')}</span><div class="nm">${esc(p.name)}</div></div>`).join('')
+        : tab === 'montages' && !query ? `<div class="empty"><b>Aucun montage pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> pour monter vos vidéos, photos et films Pixanim : découpe, texte, musique, transitions, filtres…</div>` : `<div class="empty"><b>${query ? 'Aucun projet trouvé' : 'Aucune animation pour l\'instant'}</b>${query ? '' : 'Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre premier projet, ou ouvrez « Découvrir » pour un exemple.'}</div>`;
       $$('#projGrid .card').forEach(c => { c.style.position = 'relative'; });
     } else {
       let ms = []; try { ms = await PA.DB.all('movies'); } catch (e) { }
@@ -48,11 +49,13 @@
     openProject(id);
   };
   $('#movieGrid').onclick = async e => { const c = e.target.closest('[data-m]'); if (!c) return; const m = await PA.DB.get('movies', c.dataset.m); if (m) PA.Export.showMovie(m); };
-  $('#newProjBtn').onclick = () => newProject();
+  $('#newProjBtn').onclick = () => tab === 'montages' ? PA.Montage.create() : newProject();
+  App.showTab = t => { tab = t; nav = 'anim'; App.refresh(); };
   $('#homeMenu').onclick = () => homeMenu();
 
   async function openProject(id) {
     const p = await PA.DB.get('projects', id); if (!p) return toast('Projet introuvable');
+    if (p.type === 'montage') { try { await PA.Montage.open(p); } catch (err) { console.error(err); toast('Ouverture impossible'); App.home(); } return; }
     try { await E.open(p); } catch (err) { console.error(err); toast('Ouverture impossible'); App.home(); }
   }
   App.openProject = openProject;

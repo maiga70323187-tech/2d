@@ -24,6 +24,11 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 | Import | Image, photo, vidéo découpée en images sur un calque (rotoscopie) |
 | Timeline | Piste vidéo (vignettes des images) + jusqu'à 4 pistes audio ; défilement à la tête de lecture avec écoute, zoom (boutons, pincement, Ctrl + molette), lecture synchronisée |
 | Son | Import de fichiers audio ou du son d'une vidéo, enregistrement au micro pendant la lecture ; déplacer, raccourcir (poignées), couper à la tête de lecture, dupliquer, supprimer, volume 0–200 %, fondus d'entrée/sortie, couper une piste ; export de la bande son en WAV ; annuler/rétablir |
+| Montage vidéo | Onglet « Montages » : projets de montage multipiste (piste principale magnétique, incrustations, textes/autocollants, audio), formats 16:9, 9:16, 1:1, 4:5, 4:3, 3:4, 21:9 |
+| Outils de montage | Diviser, rogner (poignées), réordonner, dupliquer, supprimer, vitesse 0,1×–10×, volume et fondus, figer une image, extraire le son, remplacer, changer de piste, miroir, rotation, remplir/ajuster, opacité, images clés (position, taille, rotation, opacité), annuler/rétablir |
+| Habillage | Textes stylés (polices, couleur, fond, contour, ombre, alignement), 47 autocollants, animations d'entrée/sortie (12), effets (8), filtres (12) avec intensité, réglages (luminosité, contraste, saturation, température, teinte, vignette, flou), 12 transitions, arrière-plan flou ou couleur |
+| Son du montage | Musique, son d'une vidéo, voix off au micro, 8 effets sonores générés, sourdine par piste, formes d'onde |
+| Export du montage | MP4 (ou WebM) 480p, 720p ou 1080p, 24 à 60 i/s, calculé en temps réel, rangé dans « Films » ; un film Pixanim peut être envoyé au montage |
 | Icônes | Jeu d'icônes duotone homogène (trait 1,8 px + aplats légers), dessiné pour Pixanim |
 | Export | MP4 (ou WebM selon le navigateur) avec son, GIF animé, séquence PNG en .zip, image PNG ; taille de sortie, répétitions, fond transparent, filigrane facultatif |
 | Gestes | 2 doigts : zoom/rotation/déplacement ; tap 2 doigts : annuler ; tap 3 doigts : rétablir ; raccourcis clavier |
@@ -48,6 +53,8 @@ js/encoders.js      GIF, ZIP, vidéo
 js/editor.js        canevas, saisie, outils, historique, lecture
 js/tools.js         règles, texte, import image/vidéo, calques
 js/timeline.js      timeline, moteur audio (mixage, fondus, WAV)
+js/montage-engine.js montage : données, médias, rendu, son, export
+js/montage.js       montage : écran, timeline multipiste, outils, panneaux
 js/ui.js            barres et panneaux de l'éditeur
 js/export.js        « Créer le film »
 js/app.js           accueil, création de projet, Découvrir

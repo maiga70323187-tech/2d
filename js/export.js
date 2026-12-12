@@ -131,10 +131,12 @@
       ${media}
       <p style="font-size:12px;color:var(--mute);text-align:center">${m.ext.toUpperCase()} · ${m.w}×${m.h} · ${(m.size / 1048576).toFixed(1).replace('.', ',')} Mo · ${m.fps} i/s</p>
       <div class="btnrow"><button class="btn acc" id="mDl">${'Télécharger'}</button><button class="btn" id="mSh">Partager</button></div>
+      ${m.ext === 'mp4' || m.ext === 'webm' ? '<button class="btn" id="mMont" style="margin-top:10px">Monter ce film (texte, musique, découpe…)</button>' : ''}
       <button class="btn" id="mDel" style="margin-top:10px;color:#ff6b6b">Supprimer ce film</button>
       <p style="font-size:12px;color:var(--mute);text-align:center">Le film est aussi rangé dans l'onglet « Films » de l'accueil.</p></div>`, f => {
       $('#mClose', f).onclick = () => { URL.revokeObjectURL(url); PA.closeFull(); PA.App && PA.App.refresh && PA.App.refresh(); };
       $('#mDl', f).onclick = () => PA.saveFile(m.blob, `${safe(m.name)}.${m.ext}`);
+      const mm = $('#mMont', f); if (mm) mm.onclick = () => { URL.revokeObjectURL(url); PA.Montage.fromMovie(m); };
       $('#mSh', f).onclick = () => PA.shareFile(m.blob, `${safe(m.name)}.${m.ext}`, m.name);
       $('#mDel', f).onclick = async () => { if (await PA.confirmBox('Supprimer le film', `Supprimer « ${m.name} » ?`, 'Supprimer')) { await PA.DB.del('movies', m.id); URL.revokeObjectURL(url); PA.closeFull(); PA.App.refresh(); } };
     });
