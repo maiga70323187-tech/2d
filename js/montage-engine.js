@@ -2,6 +2,7 @@
 (function (PA) {
   'use strict';
   const { clamp, uid } = PA;
+  const FULL = { x: 0, y: 0, w: 1, h: 1 };
   const MG = PA.MG = {
     M: null, urls: new Map(), imgs: new Map(), bufs: new Map(), peaks: new Map(), thumbs: new Map(), vids: new Map(),
     onSeeked: null, onThumbs: null
@@ -29,7 +30,7 @@
   MG.visual = cl => cl && cl.kind !== 'audio';
   MG.newClip = o => Object.assign({
     id: uid(), start: 0, dur: 3, in: 0, speed: 1, vol: 1, fin: 0, fout: 0, tf: { x: 0.5, y: 0.5, s: 1, r: 0 }, op: 1, flip: false, kf: [],
-    filter: 'none', fi: 100, adj: { b: 0, c: 0, s: 0, h: 0, warm: 0, blur: 0, vig: 0 }, anim: { in: 'none', out: 'none', d: 0.5 }, fx: 'none', trans: { type: 'none', d: 0.5 }
+    crop: null, ck: null, filter: 'none', fi: 100, adj: { b: 0, c: 0, s: 0, h: 0, warm: 0, blur: 0, vig: 0 }, anim: { in: 'none', out: 'none', d: 0.5 }, fx: 'none', trans: { type: 'none', d: 0.5 }
   }, o);
   MG.newTrack = kind => {
     const M = MG.M, n = M.tracks.filter(t => t.kind === kind).length;
@@ -134,7 +135,8 @@
       try { await prepare(id, b); } catch (e) { console.warn(e); }
     }
     M.clips = M.clips.filter(c => !c.media || M.media[c.media]);
-    const used = new Set(M.clips.map(c => c.media).filter(Boolean)), dead = [];
+    M.clips.forEach(c => { if (c.rev && !M.media[c.rev.media]) delete c.rev; });
+    const used = new Set(M.clips.flatMap(c => [c.media, c.rev && c.rev.media]).filter(Boolean)), dead = [];
     for (const id of Object.keys(M.media)) if (!used.has(id)) { dead.push(MG.mkey(id)); delete M.media[id]; }
     for (const k of blobs.keys()) if (!dead.includes(k) && !M.media[k.split('/~media/')[1]]) dead.push(k);
     if (dead.length) await PA.DB.putMany(dead.map(k => [k, null]));
@@ -199,7 +201,8 @@
     if (cl.kind === 'color') return [M.w, M.h];
     if (cl.kind === 'text' || cl.kind === 'sticker') { const cv = textCanvas(cl, 1); return [cv.width, cv.height]; }
     const m = M.media[cl.media]; if (!m || !m.w) return [M.w, M.h];
-    const f = Math.min(M.w / m.w, M.h / m.h); return [m.w * f, m.h * f];
+    const cr = cl.crop || FULL, sw = m.w * cr.w, sh = m.h * cr.h;
+    const f = Math.min(M.w / sw, M.h / sh); return [sw * f, sh * f];
   };
   /* Géométrie à l'écran (sans animations) : centre, taille, rotation */
   MG.geom = (cl, t, W, H) => {
@@ -263,6 +266,16 @@
     else if (cl.kind === 'text' || cl.kind === 'sticker') { const q = clamp(Math.round(k * s * 4) / 4, 0.25, 6); src = textCanvas(cl, q); bw = src.width / q; bh = src.height / q; }
     else { bw = M.w; bh = M.h; }
     const dw = bw * s * k, dh = bh * s * k;
+    let sx = 0, sy = 0, sw = 0, sh = 0;
+    if (src && (cl.kind === 'video' || cl.kind === 'image')) {
+      const iw = src.videoWidth || src.width, ih = src.videoHeight || src.height, cr = cl.crop || FULL;
+      sx = cr.x * iw; sy = cr.y * ih; sw = Math.max(1, cr.w * iw); sh = Math.max(1, cr.h * ih);
+      if (cl.ck && cl.ck.on) {
+        const q = Math.min(1, 1920 / Math.max(sw, sh)), kw = Math.max(2, Math.round(Math.min(sw * q, Math.abs(dw) * 1.25 + 2))), kh = Math.max(2, Math.round(Math.min(sh * q, Math.abs(dh) * 1.25 + 2)));
+        const kc = MG.key(src, sx, sy, sw, sh, kw, kh, cl.ck); if (kc) { src = kc; sx = sy = 0; sw = kc.width; sh = kc.height; }
+      }
+    }
+    const blit = () => sw ? c.drawImage(src, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh) : c.drawImage(src, -dw / 2, -dh / 2, dw, dh);
     c.save();
     if (tr) {
       if (tr.clip) { c.beginPath(); tr.clip(c); c.clip(); }
@@ -273,10 +286,10 @@
     c.globalAlpha = clamp(op, 0, 1);
     const F = filterStr(cl, k, blurX); if (F.str) c.filter = F.str;
     if (cl.kind === 'color') { c.fillStyle = cl.color || '#000'; c.fillRect(-dw / 2, -dh / 2, dw, dh); }
-    else if (reveal < 1) { c.beginPath(); c.rect(-dw / 2, -dh / 2, dw * reveal, dh); c.clip(); c.drawImage(src, -dw / 2, -dh / 2, dw, dh); }
-    else c.drawImage(src, -dw / 2, -dh / 2, dw, dh);
+    else if (reveal < 1) { c.beginPath(); c.rect(-dw / 2, -dh / 2, dw * reveal, dh); c.clip(); blit(); }
+    else blit();
     c.filter = 'none';
-    const solid = cl.kind === 'video' || cl.kind === 'image' || cl.kind === 'color';
+    const solid = (cl.kind === 'video' || cl.kind === 'image' || cl.kind === 'color') && !(cl.ck && cl.ck.on);
     if (solid && F.warm) { c.globalCompositeOperation = 'soft-light'; c.fillStyle = F.warm > 0 ? `rgba(255,140,20,${Math.min(1, F.warm / 100) * 0.6})` : `rgba(30,120,255,${Math.min(1, -F.warm / 100) * 0.6})`; c.fillRect(-dw / 2, -dh / 2, dw, dh); c.globalCompositeOperation = 'source-over'; }
     if (solid && F.vig > 0) { const g = c.createRadialGradient(0, 0, Math.min(dw, dh) * 0.3, 0, 0, Math.hypot(dw, dh) / 2); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${Math.min(1, F.vig / 100) * 0.85})`); c.fillStyle = g; c.fillRect(-dw / 2, -dh / 2, dw, dh); }
     if (solid && cl.fx === 'vhs') { c.fillStyle = 'rgba(0,0,0,.16)'; for (let yy = -dh / 2; yy < dh / 2; yy += Math.max(2, 3 * k)) c.fillRect(-dw / 2, yy, dw, Math.max(1, k)); }
@@ -310,7 +323,7 @@
     if (!A && ms.length && t >= MG.mainEnd() - 1e-6 && t <= MG.mainEnd() + 0.05) A = ms[ms.length - 1];
     const p = A && B ? clamp((t - B.start) / Math.max(0.01, A.start + A.dur - B.start), 0, 1) : 0;
     const bgClip = B && p >= 0.5 ? B : A;
-    if (M.bg.mode === 'blur' && bgClip && bgClip.kind !== 'color') {
+    if (M.bg.mode === 'blur' && bgClip && bgClip.kind !== 'color' && !(bgClip.ck && bgClip.ck.on)) {
       const k = W / M.w, [bw, bh] = MG.baseSize(bgClip), cover = Math.max(M.w / bw, M.h / bh) * 1.08;
       const tmp = { ...bgClip, tf: { x: 0.5, y: 0.5, s: cover, r: 0 }, kf: [], anim: {}, fx: 'none', op: 1, adj: { ...bgClip.adj, blur: (bgClip.adj.blur || 0) + 30 / Math.max(0.3, k), b: (bgClip.adj.b || 0) - 18 } };
       drawClip(c, tmp, Math.min(t, bgClip.start + bgClip.dur - 1e-3), W, H, null, o);
@@ -411,6 +424,169 @@
     for (const v of MG.vids.values()) v.pause();
     if (cancelled && cancelled()) return null;
     return { blob: new Blob(chunks, { type: mime.split(';')[0] }), W, H };
+  };
+
+  /* ======================= Fond vert (incrustation par couleur) ======================= */
+  /* Distance de chrominance (Cb, Cr) entre chaque pixel et la couleur clé, adoucissement des bords et
+     réduction du reflet coloré (même principe que les filtres « chroma key » des logiciels de diffusion). */
+  const uvOf = (r, g, b) => [r * -0.100644 + g * -0.338572 + b * 0.439216 + 0.501961, r * 0.439216 + g * -0.398942 + b * -0.040274 + 0.501961];
+  let gl = null, glc = null, glOk = null, glU = null, glOut = null;
+  function glInit() {
+    glOk = false;
+    try {
+      glc = document.createElement('canvas'); gl = glc.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false, alpha: true });
+      if (!gl) return false;
+      const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;uniform vec4 cr;varying vec2 v;void main(){v=cr.xy+p*cr.zw;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}'));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float;varying vec2 v;uniform sampler2D t;uniform vec2 k,px;uniform float sim,sm,sp;
+        vec2 uv(vec3 c){return vec2(c.r*-.100644+c.g*-.338572+c.b*.439216+.501961,c.r*.439216+c.g*-.398942+c.b*-.040274+.501961);}
+        float d(vec2 o){return distance(uv(texture2D(t,v+o).rgb),k);}
+        void main(){vec4 c=texture2D(t,v);
+          float m=(d(vec2(0.))*2.+d(vec2(px.x,0.))+d(vec2(-px.x,0.))+d(vec2(0.,px.y))+d(vec2(0.,-px.y)))/6.;
+          float b=m-sim;float a=pow(clamp(b/max(sm,.002),0.,1.),1.5);float s=pow(clamp(b/max(sp,.002),0.,1.),1.5);
+          float l=dot(c.rgb,vec3(.2126,.7152,.0722));vec3 col=mix(vec3(l),c.rgb,s);a*=c.a;gl_FragColor=vec4(col*a,a);}`));
+      gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+      gl.useProgram(pr);
+      const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]].forEach(([a, b]) => gl.texParameteri(gl.TEXTURE_2D, a, b));
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      glU = {}; ['cr', 'k', 'px', 'sim', 'sm', 'sp'].forEach(n => (glU[n] = gl.getUniformLocation(pr, n)));
+      glOut = document.createElement('canvas'); glOk = true;
+    } catch (e) { console.warn('Incrustation WebGL indisponible', e); gl = null; glOk = false; }
+    return glOk;
+  }
+  function keyCPU(src, sx, sy, sw, sh, w, h, ck, ku, kv) {
+    const q = Math.min(1, 640 / Math.max(w, h)), W = Math.max(2, Math.round(w * q)), H = Math.max(2, Math.round(h * q));
+    const cv = PA.makeCanvas(W, H), c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+    const id = c.getImageData(0, 0, W, H), d = id.data, sim = ck.sim, sm = Math.max(0.002, ck.sm), sp = Math.max(0.002, ck.sp);
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, [u, v] = uvOf(r, g, b), bm = Math.hypot(u - ku, v - kv) - sim;
+      const a = Math.pow(clamp(bm / sm, 0, 1), 1.5), s = Math.pow(clamp(bm / sp, 0, 1), 1.5), l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      d[i] = (l + (r - l) * s) * 255; d[i + 1] = (l + (g - l) * s) * 255; d[i + 2] = (l + (b - l) * s) * 255; d[i + 3] *= a;
+    }
+    c.putImageData(id, 0, 0); return cv;
+  }
+  /* Renvoie un canevas w×h contenant la zone (sx, sy, sw, sh) de la source, couleur clé retirée */
+  MG.key = (src, sx, sy, sw, sh, w, h, ck) => {
+    const { r, g, b } = PA.hexToRgb(ck.color || '#00ff00'), [ku, kv] = uvOf(r / 255, g / 255, b / 255);
+    if (glOk === null) glInit();
+    if (glOk) {
+      try {
+        const iw = src.videoWidth || src.width, ih = src.videoHeight || src.height;
+        if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
+        gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        gl.uniform4f(glU.cr, sx / iw, sy / ih, sw / iw, sh / ih); gl.uniform2f(glU.k, ku, kv); gl.uniform2f(glU.px, 1 / iw, 1 / ih);
+        gl.uniform1f(glU.sim, ck.sim); gl.uniform1f(glU.sm, ck.sm); gl.uniform1f(glU.sp, ck.sp);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        /* copie dans un canevas 2D : plusieurs clips incrustés peuvent être dessinés dans la même image */
+        if (glOut.width !== w || glOut.height !== h) { glOut.width = w; glOut.height = h; }
+        const oc = glOut.getContext('2d'); oc.clearRect(0, 0, w, h); oc.drawImage(glc, 0, 0); return glOut;
+      } catch (e) { console.warn(e); glOk = false; }
+    }
+    try { return keyCPU(src, sx, sy, sw, sh, w, h, ck, ku, kv); } catch (e) { return null; }
+  };
+  MG.CK_DEF = { on: true, color: '#00ff00', sim: 0.4, sm: 0.08, sp: 0.1 };
+
+  /* Image source courante d'un clip (vidéo synchronisée, vignette de secours ou photo), sans recadrage */
+  MG.frameSrc = (cl, t) => {
+    if (cl.kind === 'image') { const im = MG.imgs.get(cl.media); return im ? { src: im, iw: im.width, ih: im.height } : null; }
+    if (cl.kind !== 'video' || !MG.M.media[cl.media]) return null;
+    const v = syncVideo(cl, t, false);
+    if (v.readyState >= 2 && v.videoWidth) return { src: v, iw: v.videoWidth, ih: v.videoHeight };
+    const th = MG.thumbs.get(cl.media), s = th && th.arr[clamp(Math.round((cl.in + (t - cl.start) * cl.speed) / th.step), 0, th.arr.length - 1)];
+    return s ? { src: s, iw: s.width, ih: s.height } : null;
+  };
+  /* Couleur de la source (non incrustée) au point (nx, ny) de la zone affichée du clip, 0..1 */
+  MG.pickColor = (cl, t, nx, ny) => {
+    const f = MG.frameSrc(cl, t); if (!f) return null; const cr = cl.crop || FULL;
+    const px = clamp((cr.x + nx * cr.w) * f.iw, 0, f.iw - 1), py = clamp((cr.y + ny * cr.h) * f.ih, 0, f.ih - 1);
+    const cv = PA.makeCanvas(5, 5), c = cv.getContext('2d', { willReadFrequently: true });
+    c.drawImage(f.src, Math.max(0, px - 2), Math.max(0, py - 2), 5, 5, 0, 0, 5, 5);
+    const d = c.getImageData(0, 0, 5, 5).data; let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    return n ? PA.rgbToHex(r / n, g / n, b / n) : null;
+  };
+
+  /* ======================= Lecture inversée ======================= */
+  function reverseBuf(buf, a, len) {
+    const sr = buf.sampleRate, s0 = Math.max(0, Math.floor(a * sr)), n = Math.max(1, Math.min(buf.length - s0, Math.round(len * sr)));
+    const out = MG.ctx().createBuffer(buf.numberOfChannels, n, sr);
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) { const src = buf.getChannelData(ch), dst = out.getChannelData(ch); for (let i = 0; i < n; i++) dst[i] = src[s0 + n - 1 - i]; }
+    return out;
+  }
+  /* Phase 1 : lecture du passage et capture de chaque image (JPEG en mémoire) */
+  async function grabFrames(mid, a, len, onP, cancelled) {
+    const m = MG.M.media[mid], sc = Math.min(1, 1280 / Math.max(m.w, m.h)), W = Math.max(2, Math.round(m.w * sc / 2) * 2), H = Math.max(2, Math.round(m.h * sc / 2) * 2);
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = MG.urls.get(mid);
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1'; document.body.appendChild(v);
+    const cv = PA.makeCanvas(W, H), c = cv.getContext('2d'), out = []; let pending = 0;
+    const shoot = t => { c.drawImage(v, 0, 0, W, H); pending++; cv.toBlob(b => { pending--; if (b) out.push({ t, b }); }, 'image/jpeg', 0.9); };
+    try {
+      await once(v, 'loadeddata', 10000); v.currentTime = a; await once(v, 'seeked', 5000);
+      shoot(v.currentTime);
+      const end = Math.min(m.dur, a + len);
+      await new Promise(res => {
+        let fin = false, last = -1;
+        const done = () => { if (fin) return; fin = true; v.pause(); clearTimeout(guard); res(); };
+        const step = t => { if (fin) return; if (cancelled()) return done(); if (t > last + 0.001) { last = t; shoot(t); } onP(clamp((t - a) / len, 0, 1)); if (t >= end - 0.001) done(); };
+        if ('requestVideoFrameCallback' in v) { const cb = (now, md) => { step(md.mediaTime); if (!fin) v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); }
+        else { const tick = () => { if (fin) return; step(v.currentTime); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+        v.onended = done;
+        const guard = setTimeout(done, (len + 8) * 1000);
+        v.play().catch(done);
+      });
+      for (let i = 0; i < 100 && pending; i++) await PA.sleep(30);
+    } finally { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }
+    out.sort((x, y) => x.t - y.t); return { frames: out, W, H };
+  }
+  /* Crée une copie inversée du passage utilisé par le clip (vidéo + son) et renvoie le nouveau média */
+  MG.reverse = async (cl, { onProgress = () => { }, cancelled = () => false } = {}) => {
+    const M = MG.M, m = M.media[cl.media]; if (!m) throw new Error('Média introuvable');
+    const a = cl.in, len = Math.max(0.1, Math.min(cl.dur * cl.speed, (m.dur || 0) - cl.in));
+    const name = m.name.replace(/ \(inversé\)$/, '') + ' (inversé)';
+    if (cl.kind === 'audio') {
+      const buf = MG.bufs.get(cl.media); if (!buf) throw new Error('Son illisible');
+      onProgress(0.5); const id = await MG.addMedia(MG.wav(reverseBuf(buf, a, len)), name + '.wav'); onProgress(1);
+      return { id, len, lead: 0 };
+    }
+    const mime = PA.Enc.videoMime(); if (!mime) throw new Error('Votre navigateur ne sait pas enregistrer de vidéo.');
+    const { frames, W, H } = await grabFrames(cl.media, a, len, f => onProgress(f * 0.5), cancelled);
+    if (cancelled()) return null; if (!frames.length) throw new Error('Impossible de lire les images de la vidéo');
+    /* Phase 2 : relecture des images à l'envers, enregistrée en temps réel avec le son inversé */
+    const fps = 30, cv = PA.makeCanvas(W, H), c = cv.getContext('2d'), stream = cv.captureStream(fps), buf = MG.bufs.get(cl.media) && m.hasAudio !== false ? MG.bufs.get(cl.media) : null;
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), lead = 0.05;
+    let rsrc = null;
+    if (buf) { const dest = ac.createMediaStreamDestination(); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); rsrc = ac.createBufferSource(); rsrc.buffer = reverseBuf(buf, a, len); rsrc.connect(dest); }
+    const bmp = new Map(), loading = new Set(), ts = frames.map(f => f.t);
+    const near = st => { let lo = 0, hi = ts.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (ts[mid] < st) lo = mid + 1; else hi = mid; } return lo > 0 && Math.abs(ts[lo - 1] - st) < Math.abs(ts[lo] - st) ? lo - 1 : lo; };
+    const load = i => { if (i < 0 || i >= frames.length || bmp.has(i) || loading.has(i)) return; loading.add(i); createImageBitmap(frames[i].b).then(b => { bmp.set(i, b); loading.delete(i); }, () => loading.delete(i)); };
+    const first = near(a + len); load(first); for (let i = 0; i < 40 && !bmp.has(first); i++) await PA.sleep(20);
+    if (bmp.has(first)) c.drawImage(bmp.get(first), 0, 0, W, H);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: clamp(W * H * fps * 0.2, 2e6, 12e6), audioBitsPerSecond: 160000 });
+    const chunks = []; rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+    const stopped = new Promise(r => (rec.onstop = r));
+    await ac.resume(); rec.start(250); const base = ac.currentTime + lead; if (buf) rsrc.start(base);
+    let shown = -1;
+    await new Promise(res => {
+      const tick = () => {
+        if (cancelled()) return res();
+        const t = ac.currentTime - base, i = near(a + len - clamp(t, 0, len));
+        for (let j = 1; j <= 8; j++) load(i - j);
+        if (i !== shown && bmp.has(i)) { c.drawImage(bmp.get(i), 0, 0, W, H); shown = i; for (const [k, b] of bmp) if (k > i + 2) { b.close && b.close(); bmp.delete(k); } }
+        onProgress(0.5 + 0.5 * clamp(t / len, 0, 1));
+        if (t >= len + 1 / fps) return res();
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    rec.stop(); await stopped; try { rsrc && rsrc.stop(); } catch (e) { } ac.close(); bmp.forEach(b => b.close && b.close());
+    if (cancelled()) return null;
+    const id = await MG.addMedia(new Blob(chunks, { type: mime.split(';')[0] }), name);
+    return { id, len, lead };
   };
   /* Capture de l'image d'un clip vidéo au temps t (pour « Figer ») */
   MG.grabFrame = async (cl, t) => {

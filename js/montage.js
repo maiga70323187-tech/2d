@@ -4,6 +4,7 @@
   const { $, $$, toast, clamp, uid, icon, esc } = PA; const MG = PA.MG;
   const scr = $('#montage'), view = $('#mgView'), vc = view.getContext('2d'), tlw = $('#mgTlWrap'), tl = $('#mgTl'), tc = tl.getContext('2d');
   let M = null, T = 0, sel = null, playing = false, pps = 60, hist = [], fut = [], raf = 0, dpr = 1, TW = 0, TH = 0, P0 = 0, T0 = 0, rec = null, guides = null;
+  let panel = null, cropEd = null, picking = false, chromaUI = null;
   const RUL = 24, MAINH = 58, TRH = 40, HW = 46;
   const Mont = PA.Montage = {};
   const COLORS = ['#ffffff', '#000000', '#ff5277', '#ffcc00', '#ff7a00', '#2fc46b', '#4d96ff', '#b37bff', '#00c2c7', '#8b5a2b'];
@@ -58,6 +59,7 @@
     MG.layout(); pps = 60; fitView(); tools(); drawAll();
   };
   async function close() {
+    if (panel) closePanel(false);
     stop(); if (rec) await rec.stop(); PA.closeSheet(); await save(true); MG.unload(); M = null;
     PA.App.home(); PA.App.showTab && PA.App.showTab('montages');
   }
@@ -76,6 +78,7 @@
   MG.onThumbs = () => M && drawAll();
   function renderView() {
     if (!M) return; const W = view.width, H = view.height;
+    if (cropEd) return renderCrop();
     vc.setTransform(1, 0, 0, 1, 0, 0); MG.render(vc, T, W, H, { playing });
     $('#mgEmpty').hidden = M.clips.length > 0;
     const cl = cur();
@@ -191,7 +194,7 @@
     c.font = '600 10px Poppins, system-ui, sans-serif'; c.textBaseline = 'middle'; const lx = Math.max(x0, HW) + 6;
     const lbl = cl.kind === 'text' ? (cl.text.str || '').split('\n')[0] : cl.kind === 'sticker' ? cl.text.str : cl.kind === 'audio' ? (m ? m.name : 'Son') : '';
     if (lbl) { c.fillStyle = '#fff'; c.fillText(lbl.slice(0, 40), lx, cl.kind === 'audio' ? y + 8 : y + h / 2); }
-    const tags = [fmtS(cl.dur)]; if (cl.speed !== 1) tags.push(cl.speed + '×'); if ((cl.vol === 0 || cl.audioOff) && cl.kind === 'video') tags.push('muet'); if (cl.filter !== 'none') tags.push('filtre'); if (cl.fx !== 'none') tags.push('effet');
+    const tags = [fmtS(cl.dur)]; if (cl.speed !== 1) tags.push(cl.speed + '×'); if ((cl.vol === 0 || cl.audioOff) && cl.kind === 'video') tags.push('muet'); if (cl.filter !== 'none') tags.push('filtre'); if (cl.fx !== 'none') tags.push('effet'); if (cl.rev) tags.push('inversé'); if (cl.crop) tags.push('recadré'); if (cl.ck && cl.ck.on) tags.push('fond vert');
     if (!r.i || cl.kind === 'video' || cl.kind === 'image') { const s = tags.join(' · '), tw2 = c.measureText(s).width + 8; c.fillStyle = 'rgba(0,0,0,.55)'; rr(lx - 2, y + 3, tw2, 14, 4); c.fill(); c.fillStyle = '#fff'; c.fillText(s, lx + 2, y + 10.5); }
     for (const k of cl.kf || []) { const kx = x0 + k.t * pps, ky = y + h - 7; c.fillStyle = '#ffcc00'; c.beginPath(); c.moveTo(kx, ky - 5); c.lineTo(kx + 5, ky); c.lineTo(kx, ky + 5); c.lineTo(kx - 5, ky); c.closePath(); c.fill(); }
     c.restore();
@@ -306,7 +309,10 @@
     return null;
   }
   view.addEventListener('pointerdown', e => {
-    if (!M) return; stop(); const p = vpos(e); vptrs.set(e.pointerId, p); try { view.setPointerCapture(e.pointerId); } catch (er) { }
+    if (!M) return; stop();
+    if (cropEd) return cropDown(e);
+    if (panel) { if (picking) pickAt(vpos(e)); return; }
+    const p = vpos(e); vptrs.set(e.pointerId, p); try { view.setPointerCapture(e.pointerId); } catch (er) { }
     const cl = cur();
     if (vptrs.size === 2 && cl && MG.visual(cl)) { const [a, b] = [...vptrs.values()], f = MG.tfAt(cl, T - cl.start); vd = { kind: 'pinch', cl, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, a0: Math.atan2(b.y - a.y, b.x - a.x), f, before: vd && vd.before || snap() }; return; }
     if (vptrs.size > 1) return;
@@ -322,6 +328,7 @@
     drawAll();
   });
   view.addEventListener('pointermove', e => {
+    if (cropEd) return cropMove(e);
     if (!vptrs.has(e.pointerId) || !vd) return; const p = vpos(e); vptrs.set(e.pointerId, p);
     const W = view.width, H = view.height, cl = vd.cl, lt = T - cl.start;
     if (vd.kind === 'move' && vptrs.size === 1) {
@@ -339,9 +346,9 @@
     }
     drawAll();
   });
-  function vEnd(e) { if (!vptrs.has(e.pointerId)) return; vptrs.delete(e.pointerId); if (vptrs.size) { if (vd && vd.kind === 'pinch') vd = { kind: 'none', before: vd.before }; return; } guides = null; if (vd && vd.before) commit(vd.before); vd = null; drawAll(); }
+  function vEnd(e) { if (cropEd) { vptrs.delete(e.pointerId); cropEd.drag = null; return; } if (!vptrs.has(e.pointerId)) return; vptrs.delete(e.pointerId); if (vptrs.size) { if (vd && vd.kind === 'pinch') vd = { kind: 'none', before: vd.before }; return; } guides = null; if (vd && vd.before) commit(vd.before); vd = null; drawAll(); }
   view.addEventListener('pointerup', vEnd); view.addEventListener('pointercancel', vEnd);
-  view.addEventListener('wheel', e => { const cl = cur(); if (!M || !cl || !MG.visual(cl) || T < cl.start || T >= cl.start + cl.dur) return; e.preventDefault(); const b = snap(), f = MG.tfAt(cl, T - cl.start); MG.setTf(cl, T - cl.start, { s: clamp(f.s * (e.deltaY < 0 ? 1.06 : 1 / 1.06), 0.05, 12) }); commit(b); }, { passive: false });
+  view.addEventListener('wheel', e => { const cl = cur(); if (!M || panel || !cl || !MG.visual(cl) || T < cl.start || T >= cl.start + cl.dur) return; e.preventDefault(); const b = snap(), f = MG.tfAt(cl, T - cl.start); MG.setTf(cl, T - cl.start, { s: clamp(f.s * (e.deltaY < 0 ? 1.06 : 1 / 1.06), 0.05, 12) }); commit(b); }, { passive: false });
 
   /* ======================= Ajouts ======================= */
   function pickFiles(accept, multiple = true) {
@@ -565,6 +572,159 @@
     });
   }
 
+
+  /* ======================= Panneau intégré (recadrage, fond vert) ======================= */
+  /* Remplace la timeline et la barre d'outils : l'aperçu reste visible et utilisable. */
+  function openPanel(title, html, bind, o = {}) {
+    stop(); PA.closeSheet(); if (panel) closePanel(false);
+    const p = $('#mgPanel');
+    p.innerHTML = `<div class="mph"><button class="ib" data-p="x" aria-label="Annuler">${icon('close')}</button><b>${title}</b><button class="ib ok" data-p="ok" aria-label="Valider">${icon('check')}</button></div><div class="mpb">${html}</div>`;
+    p.hidden = false; scr.classList.add('paneled'); if (o.cls) scr.classList.add(o.cls);
+    panel = o; $('[data-p="x"]', p).onclick = () => closePanel(false); $('[data-p="ok"]', p).onclick = () => closePanel(true);
+    if (bind) bind(p); drawAll();
+  }
+  function closePanel(ok) {
+    if (!panel) return; const P = panel; panel = null; picking = false; chromaUI = null;
+    const p = $('#mgPanel'); p.hidden = true; p.innerHTML = ''; scr.classList.remove('paneled', 'picking'); if (P.cls) scr.classList.remove(P.cls);
+    if (ok) P.ok && P.ok(); else P.cancel && P.cancel();
+    tools(); drawAll();
+  }
+  const showClip = cl => { if (T < cl.start || T >= cl.start + cl.dur) { T = clamp(cl.start + Math.min(0.05, cl.dur / 2), 0, MG.total()); } };
+
+  /* ----- Recadrage ----- */
+  function cropMode(cl) {
+    if (!cl || (cl.kind !== 'video' && cl.kind !== 'image')) return; showClip(cl);
+    cropEd = { cl, r: cl.crop ? { ...cl.crop } : { x: 0, y: 0, w: 1, h: 1 }, ratio: null };
+    const R = [['free', 'Libre'], ['orig', 'Original'], ['proj', 'Format du projet'], ['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1'], ['4:5', '4:5'], ['4:3', '4:3'], ['3:4', '3:4']];
+    openPanel('Recadrer', `<div class="chips" id="crR">${R.map(([k, n]) => `<button data-v="${k}" class="${k === 'free' ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <button class="mi" id="crReset">${icon('undo')}<span>Réinitialiser le recadrage</span></button>
+      <p class="hint">Faites glisser les coins ou les bords du cadre blanc, ou déplacez-le. Le recadrage s'applique à tout le clip.</p>`, p => {
+      $('#crR', p).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $$('#crR button', p).forEach(x => x.classList.toggle('on', x === b)); cropRatio(b.dataset.v); };
+      $('#crReset', p).onclick = () => { if (!cropEd) return; cropEd.r = { x: 0, y: 0, w: 1, h: 1 }; cropEd.ratio = null; $$('#crR button', p).forEach(x => x.classList.toggle('on', x.dataset.v === 'free')); drawAll(); };
+    }, {
+      cls: 'cropping',
+      ok: () => {
+        const r = cropEd.r, full = r.x < 0.002 && r.y < 0.002 && r.w > 0.996 && r.h > 0.996, before = snap(); cropEd = null;
+        cl.crop = full ? null : { x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) };
+        commit(before); toast(full ? 'Clip sans recadrage' : 'Clip recadré');
+      },
+      cancel: () => { cropEd = null; }
+    });
+  }
+  function cropRatio(key) {
+    const E = cropEd; if (!E) return; const m = M.media[E.cl.media] || { w: 16, h: 9 };
+    const ar = key === 'free' ? null : key === 'orig' ? m.w / m.h : key === 'proj' ? M.w / M.h : (([a, b]) => a / b)(key.split(':').map(Number));
+    E.ratio = ar; if (!ar) return drawAll();
+    const k = ar * m.h / m.w, cx = E.r.x + E.r.w / 2, cy = E.r.y + E.r.h / 2; let w = 1, h = 1 / k; if (h > 1) { h = 1; w = k; }
+    E.r = { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h }; drawAll();
+  }
+  function renderCrop() {
+    const W = view.width, H = view.height, E = cropEd, cl = E.cl;
+    vc.setTransform(1, 0, 0, 1, 0, 0); vc.fillStyle = '#0c0c0e'; vc.fillRect(0, 0, W, H);
+    const f = MG.frameSrc(cl, clamp(T, cl.start, cl.start + cl.dur - 1e-3)); if (!f) return;
+    const mg = 16 * dpr, s = Math.min((W - 2 * mg) / f.iw, (H - 2 * mg) / f.ih), w = f.iw * s, h = f.ih * s, ox = (W - w) / 2, oy = (H - h) / 2;
+    E.map = { ox, oy, w, h };
+    vc.drawImage(f.src, ox, oy, w, h);
+    const r = E.r, x = ox + r.x * w, y = oy + r.y * h, rw = r.w * w, rh = r.h * h;
+    vc.save(); vc.fillStyle = 'rgba(0,0,0,.62)'; vc.beginPath(); vc.rect(ox, oy, w, h); vc.rect(x, y, rw, rh); vc.fill('evenodd');
+    vc.strokeStyle = 'rgba(255,255,255,.45)'; vc.lineWidth = dpr; vc.beginPath();
+    for (let i = 1; i < 3; i++) { vc.moveTo(x + rw * i / 3, y); vc.lineTo(x + rw * i / 3, y + rh); vc.moveTo(x, y + rh * i / 3); vc.lineTo(x + rw, y + rh * i / 3); }
+    vc.stroke(); vc.strokeStyle = '#fff'; vc.lineWidth = 2 * dpr; vc.strokeRect(x, y, rw, rh);
+    const L = Math.min(22 * dpr, rw / 3, rh / 3); vc.lineWidth = 4 * dpr; vc.lineCap = 'square'; vc.beginPath();
+    for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + rw, y, -1, 1], [x, y + rh, 1, -1], [x + rw, y + rh, -1, -1]]) { vc.moveTo(cx, cy + sy * L); vc.lineTo(cx, cy); vc.lineTo(cx + sx * L, cy); }
+    vc.stroke();
+    const m = M.media[cl.media]; if (m && m.w) { vc.font = `600 ${11 * dpr}px Poppins, system-ui, sans-serif`; const lbl = `${Math.round(r.w * m.w)} × ${Math.round(r.h * m.h)}`, tw = vc.measureText(lbl).width + 12 * dpr; vc.fillStyle = 'rgba(0,0,0,.6)'; vc.fillRect(x + 4 * dpr, y + 4 * dpr, tw, 18 * dpr); vc.fillStyle = '#fff'; vc.textBaseline = 'middle'; vc.fillText(lbl, x + 10 * dpr, y + 13 * dpr); }
+    vc.restore();
+  }
+  function cropDown(e) {
+    const E = cropEd, mp = E.map; if (!mp) return; const p = vpos(e); vptrs.set(e.pointerId, p); try { view.setPointerCapture(e.pointerId); } catch (er) { }
+    const r = E.r, x0 = mp.ox + r.x * mp.w, y0 = mp.oy + r.y * mp.h, x1 = x0 + r.w * mp.w, y1 = y0 + r.h * mp.h, tol = 22 * dpr;
+    let h = '';
+    if (p.x > x0 - tol && p.x < x1 + tol && p.y > y0 - tol && p.y < y1 + tol) {
+      if (Math.abs(p.y - y0) < tol) h += 't'; else if (Math.abs(p.y - y1) < tol) h += 'b';
+      if (Math.abs(p.x - x0) < tol) h += 'l'; else if (Math.abs(p.x - x1) < tol) h += 'r';
+      if (!h) h = 'move';
+    }
+    E.drag = h ? { h, p0: p, r0: { ...r } } : null;
+  }
+  function cropMove(e) {
+    const E = cropEd; if (!E.drag || !vptrs.has(e.pointerId)) return;
+    const p = vpos(e), mp = E.map, d = E.drag, o = d.r0, dx = (p.x - d.p0.x) / mp.w, dy = (p.y - d.p0.y) / mp.h, MIN = 0.04;
+    let { x, y, w, h } = o;
+    if (d.h === 'move') { x = clamp(o.x + dx, 0, 1 - o.w); y = clamp(o.y + dy, 0, 1 - o.h); }
+    else {
+      const sx = d.h.includes('l') ? -1 : d.h.includes('r') ? 1 : 0, sy = d.h.includes('t') ? -1 : d.h.includes('b') ? 1 : 0;
+      const Ax = sx === 1 ? o.x : sx === -1 ? o.x + o.w : o.x + o.w / 2, Ay = sy === 1 ? o.y : sy === -1 ? o.y + o.h : o.y + o.h / 2;
+      const lim = (s2, A) => s2 === 1 ? 1 - A : s2 === -1 ? A : 2 * Math.min(A, 1 - A);
+      w = sx ? Math.max(MIN, o.w + sx * dx) : o.w; h = sy ? Math.max(MIN, o.h + sy * dy) : o.h;
+      if (E.ratio) {
+        const m = M.media[E.cl.media], k = E.ratio * m.h / m.w;
+        if (sx && !sy) h = w / k; else if (sy && !sx) w = h * k; else if (w / k > h) h = w / k; else w = h * k;
+        const sc = Math.min(1, lim(sx, Ax) / w, lim(sy, Ay) / h); w *= sc; h *= sc;
+      } else { if (sx) w = Math.min(w, lim(sx, Ax)); if (sy) h = Math.min(h, lim(sy, Ay)); }
+      x = sx === 1 ? Ax : sx === -1 ? Ax - w : (E.ratio ? Ax - w / 2 : o.x);
+      y = sy === 1 ? Ay : sy === -1 ? Ay - h : (E.ratio ? Ay - h / 2 : o.y);
+    }
+    E.r = { x, y, w, h }; drawAll();
+  }
+
+  /* ----- Fond vert ----- */
+  function chromaPanel(cl) {
+    if (!cl || (cl.kind !== 'video' && cl.kind !== 'image')) return; showClip(cl);
+    const before = snap(), had = cl.ck ? { ...cl.ck } : null;
+    if (!cl.ck) cl.ck = { ...MG.CK_DEF }; cl.ck.on = true;
+    const K = cl.ck, pc = (v, mx) => Math.round(v / mx * 100);
+    const PRE = [['#00ff00', 'Vert'], ['#00b140', 'Vert studio'], ['#0047bb', 'Bleu'], ['#0000ff', 'Bleu vif']];
+    openPanel('Fond vert', `<div class="ckrow"><span class="ckcol" id="ckC" style="background:${K.color}"></span>
+      <div class="chips" id="ckP">${PRE.map(([c, n]) => `<button data-c="${c}">${n}</button>`).join('')}<button data-pick="1" class="pick">${icon('picker')}<span>Pipette</span></button></div></div>
+      ${slider('ckS', 'Tolérance', 0, 100, 1, pc(K.sim, 0.8), v => v + ' %')}${slider('ckM', 'Douceur des bords', 0, 100, 1, pc(K.sm, 0.4), v => v + ' %')}${slider('ckR', 'Anti-reflet vert', 0, 100, 1, pc(K.sp, 0.6), v => v + ' %')}
+      <button class="mi" id="ckOff">${icon('trash')}<span>Retirer l'incrustation</span></button>
+      <p class="hint">Placez la vidéo tournée sur fond vert en « Incrustation » au-dessus du décor. Touchez « Pipette » puis le fond dans l'aperçu pour choisir la couleur exacte.</p>`, p => {
+      chromaUI = () => { const c = $('#ckC', p); if (c) c.style.background = K.color; $$('#ckP [data-pick]', p).forEach(b => b.classList.toggle('on', picking)); scr.classList.toggle('picking', picking); drawAll(); };
+      $('#ckP', p).onclick = e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.pick) { picking = !picking; chromaUI(); if (picking) toast('Touchez la couleur du fond dans l\'aperçu'); return; }
+        K.color = b.dataset.c; picking = false; chromaUI();
+      };
+      bindSl(p, 'ckS', v => v + ' %', v => { K.sim = v / 100 * 0.8; });
+      bindSl(p, 'ckM', v => v + ' %', v => { K.sm = v / 100 * 0.4; });
+      bindSl(p, 'ckR', v => v + ' %', v => { K.sp = v / 100 * 0.6; });
+      $('#ckOff', p).onclick = () => { cl.ck = null; closePanel(true); };
+    }, {
+      ok: () => { commit(before); toast(cl.ck ? 'Fond retiré' : 'Incrustation retirée'); },
+      cancel: () => { cl.ck = had; }
+    });
+  }
+  function pickAt(p) {
+    const cl = cur(); if (!cl || !cl.ck) return;
+    const g = MG.geom(cl, T, view.width, view.height), dx = p.x - g.cx, dy = p.y - g.cy;
+    let lx = dx * Math.cos(-g.r) - dy * Math.sin(-g.r); const ly = dx * Math.sin(-g.r) + dy * Math.cos(-g.r); if (cl.flip) lx = -lx;
+    const nx = lx / g.w + 0.5, ny = ly / g.h + 0.5;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return toast('Touchez à l\'intérieur du clip');
+    const col = MG.pickColor(cl, T, nx, ny); if (!col) return toast('Image pas encore prête, réessayez');
+    cl.ck.color = col; picking = false; chromaUI && chromaUI(); toast('Couleur retirée : ' + col);
+  }
+
+  /* ----- Lecture inversée ----- */
+  async function reverseClip(cl) {
+    if (!cl || (cl.kind !== 'video' && cl.kind !== 'audio')) return;
+    if (cl.rev && M.media[cl.rev.media]) {
+      const before = snap(), r = cl.rev, m0 = M.media[r.media], usedLen = cl.dur * cl.speed;
+      cl.in = clamp(r.in + r.len - ((cl.in - (r.lead || 0)) + usedLen), 0, Math.max(0, (m0.dur || 0) - 0.05)); cl.media = r.media; delete cl.rev;
+      commit(before); return toast('Lecture normale rétablie');
+    }
+    if (cl.dur * cl.speed > 60.5) return toast('Inversion limitée à 60 s : divisez d\'abord le clip');
+    const prog = PA.progress(cl.kind === 'audio' ? 'Inversion du son…' : 'Inversion du clip…'); let cancel = false;
+    const box = $('#dialog .dbox');
+    if (box && cl.kind === 'video') { box.insertAdjacentHTML('beforeend', '<p class="hint">Le clip est lu puis réécrit à l\'envers en temps réel : gardez cet onglet ouvert.</p><div class="dact"><button class="mute" id="rvC">Annuler</button></div>'); $('#rvC').onclick = () => { cancel = true; }; }
+    let r; try { r = await MG.reverse(cl, { onProgress: f => prog.set(f), cancelled: () => cancel }); }
+    catch (e) { prog.close(); console.error(e); return toast('Inversion impossible : ' + (e.message || e)); }
+    prog.close(); if (!r) return toast('Inversion annulée');
+    const before = snap(), nm = M.media[r.id];
+    cl.rev = { media: cl.media, in: cl.in, len: r.len, lead: r.lead }; cl.media = r.id; cl.in = r.lead;
+    if (nm && nm.dur && isFinite(nm.dur)) cl.dur = Math.max(0.1, Math.min(cl.dur, (nm.dur - cl.in) / cl.speed));
+    commit(before); toast('Clip inversé : touchez « Inverser » de nouveau pour revenir');
+  }
   /* ======================= Barre d'outils ======================= */
   const TOOL = {
     media: ['image', 'Médias', () => mediaSheet('main')], audio: ['music', 'Audio', audioSheet], text: ['text', 'Texte', () => addText()], sticker: ['sticker', 'Autocollants', stickerSheet],
@@ -575,6 +735,7 @@
     fx: ['wand', 'Effets', fxSheet], filter: ['filter', 'Filtres', filterSheet], adjust: ['sliders', 'Ajuster', adjustSheet], opacity: ['opacity', 'Opacité', opacitySheet],
     flip: ['fliph', 'Miroir', c => { const b = snap(); c.flip = !c.flip; commit(b); }], rotate: ['rotate', 'Rotation', c => { const b = snap(), f = MG.tfAt(c, T - c.start); MG.setTf(c, T - c.start, { r: (Math.round(f.r / 90) * 90 + 90) % 360 }); commit(b); }],
     fit: ['ratio', 'Remplir', fitFill], freeze: ['freeze', 'Figer', freeze], extract: ['extract', 'Extraire le son', extractAudio], layer: ['layers', 'Changer de piste', switchLayer],
+    crop: ['crop', 'Recadrer', cropMode], chroma: ['chroma', 'Fond vert', chromaPanel], reverse: ['reverse', 'Inverser', reverseClip],
     edit: ['edit', 'Modifier', textSheet], color: ['palette', 'Couleur', colorClipSheet], replace: ['upload', 'Remplacer', replace],
     dup: ['dup', 'Dupliquer', duplicate], del: ['trash', 'Supprimer', remove]
   };
@@ -582,19 +743,20 @@
     const fs = await pickFiles(cl.kind === 'image' ? 'image/*,video/*' : 'video/*,image/*', false); if (!fs.length) return;
     const before = snap(), prog = PA.progress('Remplacement…'); let id; try { id = await MG.addMedia(fs[0], fs[0].name); } catch (e) { prog.close(); return toast(e.message); } prog.close();
     const m = M.media[id]; if (m.kind === 'audio') return toast('Choisissez une vidéo ou une photo');
-    cl.media = id; cl.kind = m.kind; cl.in = 0; if (m.kind === 'video') cl.dur = Math.min(cl.dur * cl.speed, m.dur) / cl.speed; commit(before); toast('Média remplacé');
+    cl.media = id; cl.kind = m.kind; cl.in = 0; delete cl.rev; cl.crop = null; if (m.kind === 'video') cl.dur = Math.min(cl.dur * cl.speed, m.dur) / cl.speed; commit(before); toast('Média remplacé');
   }
   function onMain(fn) { MG.layout(); const ms = MG.mains(), c = ms.find(c => T >= c.start && T < c.start + c.dur) || ms[ms.length - 1]; if (!c) return toast('Ajoutez d\'abord une vidéo ou une photo'); sel = c.id; tools(); drawAll(); fn(c); }
   function tools() {
     const cl = cur(); let keys;
     if (!cl) keys = ['media', 'audio', 'text', 'sticker', 'overlay', 'fxm', 'film', 'ratio', 'bg'];
-    else if (cl.kind === 'video') keys = ['back', 'split', 'speed', 'volume', 'anim', 'fx', 'filter', 'adjust', 'opacity', 'fit', 'flip', 'rotate', 'freeze', 'extract', 'layer', 'replace', 'dup', 'del'];
-    else if (cl.kind === 'image') keys = ['back', 'split', 'anim', 'fx', 'filter', 'adjust', 'opacity', 'fit', 'flip', 'rotate', 'layer', 'replace', 'dup', 'del'];
+    else if (cl.kind === 'video') keys = ['back', 'split', 'speed', 'volume', 'crop', 'anim', 'fx', 'filter', 'adjust', 'chroma', 'reverse', 'opacity', 'fit', 'flip', 'rotate', 'freeze', 'extract', 'layer', 'replace', 'dup', 'del'];
+    else if (cl.kind === 'image') keys = ['back', 'split', 'crop', 'anim', 'fx', 'filter', 'adjust', 'chroma', 'opacity', 'fit', 'flip', 'rotate', 'layer', 'replace', 'dup', 'del'];
     else if (cl.kind === 'color') keys = ['back', 'color', 'split', 'anim', 'fx', 'opacity', 'dup', 'del'];
     else if (cl.kind === 'text') keys = ['back', 'edit', 'anim', 'fx', 'opacity', 'rotate', 'split', 'dup', 'del'];
     else if (cl.kind === 'sticker') keys = ['back', 'anim', 'fx', 'opacity', 'flip', 'rotate', 'split', 'dup', 'del'];
-    else keys = ['back', 'split', 'volume', 'speed', 'dup', 'del'];
-    $('#mgTools').innerHTML = keys.map(k => `<button class="mtb${k === 'back' ? ' back' : ''}${k === 'del' ? ' danger' : ''}" data-k="${k}">${icon(TOOL[k][0])}${TOOL[k][1] ? `<span>${TOOL[k][1]}</span>` : ''}</button>`).join('');
+    else keys = ['back', 'split', 'volume', 'speed', 'reverse', 'dup', 'del'];
+    const isOn = k => cl && ((k === 'reverse' && cl.rev) || (k === 'crop' && cl.crop) || (k === 'chroma' && cl.ck && cl.ck.on));
+    $('#mgTools').innerHTML = keys.map(k => `<button class="mtb${k === 'back' ? ' back' : ''}${k === 'del' ? ' danger' : ''}${isOn(k) ? ' on' : ''}" data-k="${k}">${icon(TOOL[k][0])}${TOOL[k][1] ? `<span>${TOOL[k][1]}</span>` : ''}</button>`).join('');
     scr.classList.toggle('hassel', !!cl);
     timeLabel();
   }
@@ -639,6 +801,7 @@
   $('#mgZoomOut').onclick = () => { pps = clamp(pps / 1.5, 8, 600); drawAll(); };
   window.addEventListener('keydown', e => {
     if (!M || !scr.classList.contains('active') || e.target.matches('input,textarea,select') || $('#full').classList.contains('active') || !$('#dialog').hidden || !$('#sheet').hidden) return;
+    if (panel) { if (e.key === 'Escape') { e.preventDefault(); closePanel(false); } else if (e.key === 'Enter') { e.preventDefault(); closePanel(true); } return; }
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && k === 'y') { e.preventDefault(); redo(); }
