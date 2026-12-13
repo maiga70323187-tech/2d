@@ -567,3 +567,6 @@ svg.gdman{width:52px;height:56px;flex:none;fill:none;stroke:none}
 /* Calques → personnage */
 .mi.cfl canvas{width:56px;height:56px;flex:none;border-radius:8px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
 .mi.cfl:disabled{opacity:.45}
+/* Sculpture : bouton de la brosse avec son nom */
+.tb.wide{width:auto;min-width:46px;padding:0 10px;display:flex;align-items:center;gap:6px}
+.tb.wide .lbl{font-size:12px;font-weight:600;white-space:nowrap}

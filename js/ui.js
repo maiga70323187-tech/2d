@@ -33,13 +33,19 @@
   UI.showOpts = show => { E.showOpts = show; $('#toolPill').hidden = show; $('#optPill').hidden = !show; if (show) UI.refreshOpts(); };
   UI.refreshOpts = () => {
     const p = $('#optPill'); if (p.hidden) return;
-    const t = E.tool, ic = { brush: 'brush', eraser: 'eraser', lasso: 'lasso', fill: 'fill', text: 'text' }[t];
+    const t = E.tool, ic = { brush: 'brush', eraser: 'eraser', sculpt: 'sculpt', lasso: 'lasso', fill: 'fill', text: 'text' }[t];
     let h = `<button class="tb on" data-o="back" aria-label="Outils">${icon(ic)}</button>`;
     if (t === 'brush' || t === 'eraser') {
       const s = E.brushSet();
       h += `<button class="tb" data-o="type" aria-label="Type de pinceau" style="width:64px"><canvas id="optPrev" width="128" height="52"></canvas></button>
             <button class="tb" data-o="size" aria-label="Taille et opacité"><span class="val">${s.size}</span></button>`;
       if (t === 'brush') h += `<button class="tb" data-o="color" aria-label="Couleur"><span class="dot" style="background:${E.color}"></span></button>`;
+    } else if (t === 'sculpt') {
+      const SC = PA.Sculpt, O = SC.opts(), T = SC.byId[O.tool] || SC.TOOLS[0], multi = O.all || O.frames;
+      h += `<button class="tb wide" data-o="stype" aria-label="Brosse de sculpture : ${T[1]}">${icon(T[2])}<span class="lbl">${T[1]}</span></button>
+            <button class="tb" data-o="ssize" aria-label="Rayon et force"><span class="val">${O.r}</span></button>`;
+      if (SC.hasInv(O.tool)) h += `<button class="tb ${O.inv ? 'on' : ''}" data-o="sinv" aria-label="Inverser l'effet">${icon(O.inv ? 'minus' : 'plus')}</button>`;
+      h += `<button class="tb ${multi ? 'on' : ''}" data-o="sopt" aria-label="Options de sculpture">${icon('sliders')}</button>`;
     } else if (t === 'lasso') {
       h += `<button class="tb ${E.opts.lasso.mode === 'free' ? 'on' : ''}" data-o="lfree" aria-label="Lasso libre">${icon('lasso')}</button>
             <button class="tb ${E.opts.lasso.mode === 'rect' ? 'on' : ''}" data-o="lrect" aria-label="Sélection rectangulaire">${icon('selrect')}</button>`;
@@ -60,6 +66,19 @@
     if (o === 'back') { E.closePopover(); return UI.showOpts(false); }
     if (o === 'type') return brushSheet();
     if (o === 'size') return sizePopover();
+    if (o === 'stype') { E.closePopover(); return PA.Sculpt.toolSheet(); }
+    if (o === 'sopt') { E.closePopover(); return PA.Sculpt.optSheet(); }
+    if (o === 'sinv') { const O = PA.Sculpt.opts(), T = PA.Sculpt.byId[O.tool]; O.inv = !O.inv; E.savePrefs(); toast(O.inv ? T[4] : T[3]); return UI.refreshOpts(); }
+    if (o === 'ssize') {
+      const O = PA.Sculpt.opts(), peek = () => { PA.Sculpt.peek = performance.now(); E.redraw(); clearTimeout(UI.peekT); UI.peekT = setTimeout(() => E.redraw(), 1600); };
+      return popover(`<h4>Rayon <b id="sv">${O.r} px</b></h4><input type="range" id="sr" min="5" max="150" value="${O.r}">
+        <h4>Force <b id="kv">${Math.round(O.k * 100)} %</b></h4><input type="range" id="kr" min="5" max="100" value="${Math.round(O.k * 100)}">
+        <p style="font-size:11px;color:var(--mute);margin:6px 0 0">Rayon mesuré à l'écran : zoomez pour un travail fin.</p>`, p => {
+        const sr = $('#sr', p), kr = $('#kr', p); [sr, kr].forEach(PA.paintRange);
+        sr.oninput = () => { O.r = +sr.value; $('#sv', p).textContent = O.r + ' px'; E.savePrefs(); UI.refreshOpts(); peek(); };
+        kr.oninput = () => { O.k = kr.value / 100; $('#kv', p).textContent = kr.value + ' %'; E.savePrefs(); };
+      });
+    }
     if (o === 'color') return openColor();
     if (o === 'lfree' || o === 'lrect') { E.opts.lasso.mode = o === 'lfree' ? 'free' : 'rect'; E.savePrefs(); return UI.refreshOpts(); }
     if (o === 'tol') return popover(`<h4>Tolérance <b id="pv">${E.opts.fill.tol} %</b></h4><input type="range" id="pr" min="0" max="100" value="${E.opts.fill.tol}">`, b => { const r = $('#pr', b); PA.paintRange(r); r.oninput = () => { E.opts.fill.tol = +r.value; $('#pv', b).textContent = r.value + ' %'; E.savePrefs(); UI.refreshOpts(); }; });
@@ -252,7 +271,7 @@
       <li>Toucher l'image active dans la bande du bas : actions sur l'image (dupliquer, déplacer, supprimer…).</li>
       <li>Bouton ⤢ en haut : un doigt déplace le canevas ; « Recentrer » remet la vue à zéro.</li></ul>
       <h3>Au clavier</h3><ul>
-      <li>B pinceau · E gomme · L lasso · G remplissage · T texte</li><li>← → image précédente / suivante · N nouvelle image · Entrée lecture</li>
+      <li>B pinceau · E gomme · S sculpture · L lasso · G remplissage · T texte</li><li>← → image précédente / suivante · N nouvelle image · Entrée lecture</li>
       <li>Ctrl+Z / Ctrl+Y annuler / rétablir · Ctrl+C / Ctrl+V copier / coller</li><li>[ ] taille du pinceau · O pelure d'oignon · 0 recentrer · Espace + glisser : déplacer</li></ul></div>`);
   }
   async function exportPNG() {

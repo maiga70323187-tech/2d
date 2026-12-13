@@ -23,6 +23,7 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 | Accueil | Onglets Projets / Personnages / Films ; Projets réunit animations et montages (filtres Tout, Animations, Montages ; « + » : animation image par image, animation avec un personnage ou montage vidéo), recherche, menu par projet ou par personnage — bouton ⋮ sous chaque carte, appui long ou clic droit — (ouvrir, monter, renommer, dupliquer, sauvegarde .json, supprimer avec confirmation) ; renommer et supprimer aussi depuis l'éditeur ouvert (⋮ de l'éditeur image par image, ⋮ ou titre du rig, nom du montage), et « Retirer le rig automatique » en gardant le dessin ; onglet Découvrir (tutoriels, projet d'exemple) |
 | Nouveau projet | Nom, arrière-plan (couleurs, papiers, ciels, transparent, image, photo), 15 formats (YouTube, Instagram, TikTok, Statut WhatsApp…) ou taille libre, 1 à 60 images/s avec démonstration de la balle |
 | Outils | Pinceau (21 pinceaux), gomme (3 types), lasso libre ou rectangulaire, pot de peinture (tolérance, tous les calques), texte (7 polices) |
+| Sculpture | Outil de la barre (à côté de la gomme, touche S) : les brosses de sculpture de Grease Pencil adaptées au dessin image par image, pour modeler un dessin déjà fait sans le redessiner. **Saisir** (attrape et déplace), **Pousser**, **Lisser** (traits tremblés ou crénelés, le trait reste net), **Épaisseur** (épaissir / amincir), **Intensité** (plus opaque / estomper), **Aléatoire** (fait onduler), **Torsion** (garder le doigt appuyé), **Pincer** (resserrer / gonfler), **Cloner** (toucher la source, puis peindre ailleurs). Options : rayon mesuré à l'écran (zoomer pour un travail fin), force, inversion (+/−), atténuation douce, linéaire ou dure, pression du stylet, tous les calques, plusieurs images à la fois (±1, ±2, ±5 ou toutes, effet plus faible sur les images éloignées), symétrie avec la règle miroir. Un geste = une annulation, même sur plusieurs images et calques. |
 | Réglages du trait | Taille, opacité, lissage (stabilisateur), pression du stylet ou simulée par la vitesse |
 | Couleurs | Roue, classique, harmonies, valeurs (TSL, RVB, hexadécimal), nuanciers modifiables, couleurs récentes, pipette |
 | Règles | Droite, cercle, rectangle, symétrie (miroir), verrouillage |
@@ -90,6 +91,7 @@ js/timeline.js      timeline, moteur audio (mixage, fondus, WAV)
 js/montage-engine.js montage : données, médias, rendu, son, export
 js/montage.js       montage : écran, timeline multipiste, outils, panneaux
 js/ui.js            barres et panneaux de l'éditeur
+js/sculpt.js        sculpture image par image : 9 brosses, plusieurs images, tous les calques, miroir
 js/export.js        « Créer le film »
 js/rig-core.js      rig : moteur (os, poids, treillis, contraintes, IK, actions, pilotes, rendu)
 js/rig-io.js        rig : poids automatiques, remplissage, import SVG, synchro labiale

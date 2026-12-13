@@ -260,6 +260,7 @@
       lassoPath.forEach((p, i) => { const s = toScr(p.x, p.y); i ? c.lineTo(s.x, s.y) : c.moveTo(s.x, s.y); });
       if (E.opts.lasso.mode === 'rect') c.closePath(); c.stroke(); c.setLineDash([]);
     }
+    if (E.tool === 'sculpt' && PA.Sculpt) PA.Sculpt.drawUI(c, hover);
     if (hover && !stroke && (E.tool === 'brush' || E.tool === 'eraser')) {
       const r = (E.brushSet().size / 2) * E.view.s; c.beginPath(); c.arc(hover.x, hover.y, Math.max(2, r), 0, 7);
       c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.5; c.stroke(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 0.75; c.stroke();
@@ -411,10 +412,11 @@
     if (E.mode === 'picker') return { up: () => pickColor(d) };
     const L = curLayer();
     if (PA.Char && PA.Char.isChar(L)) return PA.Char.action(p, e);
-    const needLayer = ['brush', 'eraser', 'fill', 'lasso', 'text'].includes(E.tool);
+    const needLayer = ['brush', 'eraser', 'fill', 'lasso', 'text', 'sculpt'].includes(E.tool);
     if (needLayer && (L.locked || !L.visible)) { toast(L.locked ? 'Calque verrouillé' : 'Calque masqué'); return null; }
     await ensureFrame(curFrame().id);
     if (E.tool === 'brush' || E.tool === 'eraser') return strokeAction(e, d);
+    if (E.tool === 'sculpt') return PA.Sculpt.action(e, d);
     if (E.tool === 'fill') return { up: (q) => { const dd = toDoc(q.x, q.y); floodFill(Math.floor(dd.x), Math.floor(dd.y)); } };
     if (E.tool === 'lasso') return lassoAction(d);
     if (E.tool === 'text') return { up: () => PA.Tools.newText(d) };
@@ -833,7 +835,7 @@
     if (mod && k === 'v') { e.preventDefault(); E.paste(); return; }
     if (mod) return;
     if (k === ' ') { spaceDown = true; e.preventDefault(); return; }
-    const map = { b: 'brush', e: 'eraser', l: 'lasso', g: 'fill', t: 'text' };
+    const map = { b: 'brush', e: 'eraser', s: 'sculpt', l: 'lasso', g: 'fill', t: 'text' };
     if (map[k]) { PA.UI.selectTool(map[k]); return; }
     if (k === 'arrowright' || k === '.') gotoFrame(E.fi + 1);
     else if (k === 'arrowleft' || k === ',') gotoFrame(E.fi - 1);
