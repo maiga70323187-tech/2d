@@ -499,6 +499,9 @@
       const T = { g: 'move', r: 'rotate', s: 'scale' }[k]; if (T && TOOLS[S.mode].some(t => t[0] === T)) { S.tool[S.mode] = T; renderTools(); hint(); }
     });
     window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
+    // appli mise en arrière-plan (Android peut la fermer) : enregistrer tout de suite
+    document.addEventListener('visibilitychange', () => { if (document.hidden && S.P) { S.stop(); S.saveNow(); } });
+    window.addEventListener('pagehide', () => { if (S.P) S.saveNow(); });
   }
   if (document.readyState !== 'loading') setTimeout(build, 0); else document.addEventListener('DOMContentLoaded', build);
   S.toastMode = () => hint();

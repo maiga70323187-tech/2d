@@ -47,8 +47,8 @@
   S.setParent = setParent;
   function armParent(o, arm) {
     const ab = S.bone(arm, S.ab || arm.ab);
-    sheet(`<h3>« ${esc(o.name)} » → ${esc(arm.name)}</h3>${o.kind !== 'img' || o.mesh ? mi('auto', 'sparkle', 'Avec poids automatiques', 'Crée un groupe par os et calcule les poids') + mi('env', 'circle', 'Avec enveloppes', 'Poids selon la distance aux os') + mi('empty', 'weight', 'Avec groupes vides', 'Vous peindrez les poids vous-même') : ''}${mi('bone', 'link', 'À l\'os actif' + (ab ? ' : ' + esc(ab.name) : ''), 'Suit l\'os rigidement (tête, bouche, accessoire)', ab ? '' : 'disabled style="opacity:.4"')}${mi('obj', 'move', 'Objet (simple)', 'Suit le squelette sans déformation')}`, {
-      auto: () => withArm(o, arm, 'auto'), env: () => withArm(o, arm, 'env'), empty: () => withArm(o, arm, 'empty'),
+    sheet(`<h3>« ${esc(o.name)} » → ${esc(arm.name)}</h3>${o.kind !== 'img' || o.mesh ? mi('auto', 'sparkle', 'Avec poids automatiques', 'Crée un groupe par os et calcule les poids') + (o.kind === 'gp' && o.layers.length > 1 ? mi('layer', 'layers', 'Par calque (pièces détachées)', 'Chaque calque suit à 100 % l\'os du même nom, sinon l\'os le plus proche') : '') + mi('env', 'circle', 'Avec enveloppes', 'Poids selon la distance aux os') + mi('empty', 'weight', 'Avec groupes vides', 'Vous peindrez les poids vous-même') : ''}${mi('bone', 'link', 'À l\'os actif' + (ab ? ' : ' + esc(ab.name) : ''), 'Suit l\'os rigidement (tête, bouche, accessoire)', ab ? '' : 'disabled style="opacity:.4"')}${mi('obj', 'move', 'Objet (simple)', 'Suit le squelette sans déformation')}`, {
+      auto: () => withArm(o, arm, 'auto'), layer: () => withArm(o, arm, 'layer'), env: () => withArm(o, arm, 'env'), empty: () => withArm(o, arm, 'empty'),
       bone: () => ab && S.commit(() => setParent(o, arm, ab.id)), obj: () => S.commit(() => setParent(o, arm, null))
     });
   }
@@ -56,16 +56,18 @@
     S.commit(() => {
       setParent(o, arm, null);
       let m = o.mods.find(x => x.type === 'armature'); if (!m) { m = RG.mod('armature', { obj: arm.id }); o.mods.unshift(m); } m.obj = arm.id; m.env = mode === 'env';
-      const n = RG.autoWeights(S.P, o, arm, mode === 'env' ? 'env' : mode, { layerOk: L => !L.lock });
-      o.ag = 0; toast(mode === 'empty' ? `${o.groups.length} groupes créés (vides)` : `Poids calculés pour ${n} points`);
+      const opt = { layerOk: L => !L.lock }, n = RG.autoWeights(S.P, o, arm, mode === 'env' ? 'env' : mode, opt);
+      o.ag = 0;
+      if (mode === 'layer') { const r = opt.report || [], prox = r.filter(x => x[2] !== 'nom'); toast(`${r.length} calques attachés` + (prox.length ? ` (${prox.length} par proximité : ${prox.map(x => x[0] + ' → ' + x[1]).slice(0, 4).join(', ')}${prox.length > 4 ? '…' : ''})` : ' (par nom)'), 5000); }
+      else toast(mode === 'empty' ? `${o.groups.length} groupes créés (vides)` : `Poids calculés pour ${n} points`);
     });
   }
   S.autoWeightSheet = () => {
     const o = S.active(); if (!o || o.kind === 'arm') return; if (o.kind === 'img' && !o.mesh) return toast('Créez d\'abord le maillage de l\'image');
     const arm = S.armOf(o) || S.P.objs.find(x => x.kind === 'arm'); if (!arm) return toast('Aucun squelette dans la scène');
     const sel = [...S.bsel].map(id => S.bone(arm, id)).filter(Boolean);
-    sheet(`<h3>Poids automatiques · ${esc(arm.name)}</h3>${mi('all', 'sparkle', 'Tous les os déformants', 'Remplace les poids existants de ces groupes')}${sel.length ? mi('sel', 'bone', `Seulement les ${sel.length} os sélectionnés`, sel.map(b => esc(b.name)).join(', ')) : ''}${mi('env', 'circle', 'Par enveloppes', 'Rayon d\'enveloppe des os (onglet Os)')}<p class="pnote">Les calques verrouillés sont protégés. Corrigez ensuite au pinceau (mode Peinture de poids).</p>`, {
-      all: () => run(null, 'auto'), sel: () => run(sel.map(b => b.name), 'auto'), env: () => run(null, 'env')
+    sheet(`<h3>Poids automatiques · ${esc(arm.name)}</h3>${mi('all', 'sparkle', 'Tous les os déformants', 'Remplace les poids existants de ces groupes')}${o.kind === 'gp' && o.layers.length > 1 ? mi('layer', 'layers', 'Par calque (pièces détachées)', 'Calque → os du même nom, sinon l\'os le plus proche') : ''}${sel.length ? mi('sel', 'bone', `Seulement les ${sel.length} os sélectionnés`, sel.map(b => esc(b.name)).join(', ')) : ''}${mi('env', 'circle', 'Par enveloppes', 'Rayon d\'enveloppe des os (onglet Os)')}<p class="pnote">Les calques verrouillés sont protégés. Corrigez ensuite au pinceau (mode Peinture de poids).</p>`, {
+      all: () => run(null, 'auto'), layer: () => run(null, 'layer'), sel: () => run(sel.map(b => b.name), 'auto'), env: () => run(null, 'env')
     });
     function run(only, mode) { S.commit(() => { let m = o.mods.find(x => x.type === 'armature'); if (!m) { m = RG.mod('armature', { obj: arm.id }); o.mods.unshift(m); } if (!m.obj) m.obj = arm.id; const n = RG.autoWeights(S.P, o, arm, mode, { only, layerOk: L => !L.lock }); toast(`Poids calculés pour ${n} points`); }); }
   };
@@ -286,7 +288,7 @@
   <p>Le module reprend la méthode Grease Pencil : on <b>dessine</b>, on construit un <b>squelette</b>, on relie le dessin aux os par des <b>poids</b>, on ajoute des <b>contrôleurs et contraintes</b>, puis on <b>anime en mode Pose</b>. Tout se fait en 2D, dans le navigateur.</p>
   <h3>1. Dessiner en calques</h3><p>Ajoutez un <b>Dessin</b> (+). En mode <b>Dessin</b> : crayon (pression du stylet), marqueur, ligne, rectangle, ellipse, <b>Remplir</b> (zone fermée) et gomme. Séparez les parties qui bougent : tête, yeux, bouche, sourcils, cheveux, bras, jambes. Les <b>matériaux</b> (trait / aplat) et les <b>masques de calque</b> gèrent l'iris dans le blanc de l'œil ou la langue dans la bouche.</p>
   <h3>2. Construire le squelette</h3><p>+ → <b>Squelette</b>. En <b>Édition du squelette</b>, glissez pour tracer un os ; partir de la queue de l'os actif crée un os enfant connecté. <b>Extruder</b> (E), <b>Subdiviser</b>, <b>Symétriser</b> (noms en .G/.D ou .L/.R). Un os <b>déformant</b> plie le dessin ; un os de <b>contrôle</b> (« Déforme » décoché, forme personnalisée) sert seulement à piloter.</p>
-  <h3>3. Relier le dessin (poids)</h3><p>Mode Objet, dessin actif → <b>Parenter</b> → le squelette → <b>poids automatiques</b>. Chaque os devient un <b>groupe de sommets</b>. Corrigez au pinceau en <b>Peinture de poids</b> (rouge = 1, bleu = 0), avec <b>Normaliser tout</b>, <b>Lisser</b>, <b>Miroir</b>. Verrouillez les calques à protéger. Pour une partie rigide (bouche, accessoire) : <b>Parenter à l'os actif</b>.</p>
+  <h3>3. Relier le dessin (poids)</h3><p>Mode Objet, dessin actif → <b>Parenter</b> → le squelette → <b>poids automatiques</b>. Chaque os devient un <b>groupe de sommets</b>. Corrigez au pinceau en <b>Peinture de poids</b> (rouge = 1, bleu = 0), avec <b>Normaliser tout</b>, <b>Lisser</b>, <b>Miroir</b>. Verrouillez les calques à protéger. Pour une partie rigide (bouche, accessoire) : <b>Parenter à l'os actif</b>. Pour un personnage en <b>pièces détachées</b> (SVG découpé, un groupe par membre) : <b>Par calque</b> — chaque calque suit à 100 % l'os du même nom (bras.G, avant_bras.G…), sinon l'os le plus proche.</p>
   <h3>4. Visage : paupières, sourcils, bouche, langue</h3><p><b>Paupières</b> : un calque de peau masqué par le blanc de l'œil, déplacé par un os limité (Limiter la position) et piloté par un curseur de clignement. <b>Sourcils</b> : un <b>Treillis</b> dont les points suivent les os de sourcil. <b>Bouche</b> : plusieurs dessins (A à H, X) dans le même calque, choisis par le modificateur <b>Décalage temporel</b> en mode « image fixe », lui-même piloté par l'échelle d'un os (onglet <b>Pilotes</b>). La <b>langue</b> et les <b>dents</b> sont des calques masqués par l'intérieur de la bouche.</p>
   <h3>5. Tête qui tourne (fausse 3D)</h3><p>Un contrôleur de visage limité dans un cercle (<b>Limiter la distance</b>) commande quatre <b>contraintes Action</b> : tête à droite, à gauche, en haut, en bas. Chaque action décale les éléments (parallaxe) et change leur <b>profondeur Z</b> : l'oreille passe derrière la tête, la mèche devant.</p>
   <h3>6. Bras et jambes : IK et os souples</h3><p>Sur l'avant-bras : <b>⋮ → Créer une chaîne IK</b> (cible + pôle). Le pôle choisit le sens du coude ; <b>Limites pour l'IK</b> dans l'onglet Os. Pour des membres en caoutchouc : os <b>souple</b> (segments &gt; 1, poignées absolues) + <b>Étirer vers</b> la poignée du pied ou de la main. Cheveux et boucles d'oreilles : contrainte <b>Ressort</b>.</p>

@@ -7,6 +7,15 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 - **Sur un ordinateur** : ouvrir `index.html`, ou mieux, servir le dossier (`python3 -m http.server` puis http://localhost:8000).
 - **En ligne (recommandé pour le téléphone)** : activer GitHub Pages sur ce dépôt (Settings → Pages → branche). Sur Android, menu du navigateur → « Ajouter à l'écran d'accueil » : l'application s'installe et marche hors connexion.
 
+## Application Android (APK)
+
+- **Installer** : copier `Pixanim.apk` sur le téléphone, l'ouvrir, autoriser l'installation depuis cette source (Android 7.0 minimum). L'application fonctionne entièrement hors connexion ; rien n'est envoyé sur Internet.
+- **Fichiers** : films, GIF, PNG et sauvegardes sont rangés dans *Téléchargements › Pixanim* ; « Partager » ouvre le menu de partage d'Android (WhatsApp, etc.). Le bouton « Photo » ouvre l'appareil photo (Android 10 et plus ; sinon la galerie).
+- **Autorisations** : micro (voix off, synchro labiale), demandé à la première utilisation ; stockage seulement sur Android 7 à 9.
+- **Bouton retour** : ferme le panneau ou la fenêtre ouverte, puis revient à l'accueil.
+- **Projets** : ils sont stockés dans l'application. Une désinstallation les efface : exportez une sauvegarde (.json) avant.
+- **Construire** : `android/build.sh` (sans Gradle : aapt, javac, dx, zipalign, apksigner ; voir l'en-tête du script). La clé de signature n'est pas versionnée : conservez-la, elle est indispensable pour installer une mise à jour par-dessus la version existante.
+
 ## Fonctionnalités
 
 | Domaine | Contenu |
@@ -36,13 +45,14 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 | Rig : dessin | Crayon (pression), marqueur, ligne, rectangle, ellipse, remplissage d'une zone fermée, gomme (points ou traits entiers) ; matériaux trait/aplat ; calques (opacité, fusion, masques) ; plusieurs dessins par calque ; import SVG ; images avec maillage déformable |
 | Rig : sculpture et édition | Saisir, lisser, épaisseur, pousser, pincer, torsion ; sélection de points (cadre, liés, inverser), déplacer/pivoter/échelle, fermer, subdiviser, lisser, simplifier, séparer |
 | Rig : squelette | Tracer des os, extruder, subdiviser, symétriser (.G/.D, .L/.R, gauche/droite), connecter, parenter, collections et couleurs, formes de contrôle, os souples (segments, poignées), chaîne IK automatique (cible + pôle) |
-| Rig : attache et poids | Poids automatiques, enveloppes ou groupes vides, parenté à un os ; peinture de poids (mélanger, ajouter, soustraire, flouter), normaliser, miroir, lisser, inverser ; calques verrouillables |
+| Rig : attache et poids | Poids automatiques, enveloppes ou groupes vides, **par calque** (pièces détachées : chaque calque suit l'os du même nom, sinon le plus proche), parenté à un os ; peinture de poids (mélanger, ajouter, soustraire, flouter), normaliser, miroir, lisser, inverser ; calques verrouillables |
 | Rig : contraintes | IK (longueur de chaîne, pôle, limites), IK auto, Étirer vers, Copier position/rotation/échelle/transformations, Limiter position/rotation/échelle/distance, Suivre, Action, Enfant de, Ressort |
 | Rig : modificateurs | Armature, Treillis, Miroir, Décalage temporel (fixe, normal, inverse, aller-retour), Teinte, Épaisseur, Opacité, Bruit |
 | Rig : animation | Clés par canal (constante, linéaire, Bézier), clé auto, actions, pilotes (os, objet, modificateur, calque), bibliothèque de poses, coller en miroir, pelure d'oignon, timeline (résumé, os, dessins, son, bouche), annuler/rétablir |
 | Rig : visage | Paupières (masques + Limiter la position + curseur), sourcils (treillis), bouches A–H et X choisies par Décalage temporel piloté par un os, langue et dents masquées, tête qui tourne (Limiter la distance + 4 contraintes Action), cheveux et boucles d'oreilles à ressort |
 | Synchro labiale | Voix importée ou enregistrée au micro ; formes de bouche estimées par l'énergie et le timbre du son, affinées par le texte en français ; table modifiable, puis création des clés |
 | Rig d'exemple | « Awa » : visage complet, cheveux, bras en IK avec pôles, jambes en os souples |
+| Personnage en pièces détachées | `exemples/personnage-pieces-detachees.svg` : 13 pièces (tête, torse, bassin, bras, avant-bras, cuisses, jambes, pieds) déjà assemblées, un groupe par pièce nommé comme l'os à créer (bras.G, avant_bras.G…) ; à importer par ⋮ → Importer un SVG |
 | Export du rig | MP4/WebM avec le son, GIF, PNG en .zip ; conversion en projet image par image |
 | Icônes | Jeu d'icônes duotone homogène (trait 1,8 px + aplats légers), dessiné pour Pixanim |
 | Export | MP4 (ou WebM selon le navigateur) avec son, GIF animé, séquence PNG en .zip, image PNG ; taille de sortie, répétitions, fond transparent, filigrane facultatif |
@@ -81,4 +91,6 @@ js/rig-ops.js       rig : gestes (dessin, sculpture, édition, os, pose, poids) 
 js/rig-panels.js    rig : panneaux de propriétés
 js/rig-menus.js     rig : menus, synchro labiale, film, conversion, guide
 js/app.js           accueil, création de projet, Découvrir
+android/            application Android : coquille native (WebView), icônes, script de construction
+exemples/           fichiers d'exemple (personnage SVG en pièces détachées)
 ```

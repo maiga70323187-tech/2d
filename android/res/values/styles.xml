@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Thème sombre de Pixanim : pas de barre d'action, fond #1E1E20 dès le lancement (pas d'éclair blanc) -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:colorBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorPrimary">@color/fond</item>
+        <item name="android:colorPrimaryDark">@color/fond</item>
+    </style>
+    <color name="fond">#FF1E1E20</color>
+    <color name="accent">#FFFF5277</color>
+</resources>

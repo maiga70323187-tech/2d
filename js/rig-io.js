@@ -18,6 +18,25 @@
     if (mode === 'empty') return 0;
     const EV = RG.evaluate(P, P.frame, { rest: new Set([arm.id, o.id]) }), A = EV.arms.get(arm.id), K = mul(A.Wi, RG.worldOf(o, EV));
     let count = 0;
+    if (mode === 'layer') {
+      /* pièces détachées (SVG découpé) : chaque calque suit à 100 % l'os du même nom, sinon l'os le plus proche du centre de la pièce */
+      const byName = new Map(bones.map(b => [b.name.trim().toLowerCase(), b])), sets = new Map();
+      for (const set of RG.pointSets(o)) { if (!set.L || (opt.layerOk && !opt.layerOk(set.L))) continue; if (!sets.has(set.L)) sets.set(set.L, []); sets.get(set.L).push(set); }
+      opt.report = [];
+      for (const [L, list] of sets) {
+        let b = byName.get(L.name.trim().toLowerCase()), how = 'nom';
+        if (!b) {
+          let sx = 0, sy = 0, n = 0;
+          for (const set of list) for (let i = 0; i < set.pts.length; i += 2) { const p = ap(K, set.pts[i], set.pts[i + 1]); sx += p[0]; sy += p[1]; n++; }
+          if (n) { const c = [sx / n, sy / n]; let bd = Infinity; for (const x of bones) { const d = segDist(c, x.head, x.tail); if (d < bd) { bd = d; b = x; } } }
+          how = 'proximité';
+        }
+        if (!b) continue;
+        for (const set of list) { const wg = set.wg; for (const g of Object.keys(wg)) delete wg[g]; wg[b.name] = new Array(set.pts.length >> 1).fill(1); count += set.pts.length >> 1; }
+        opt.report.push([L.name, b.name, how]);
+      }
+      return count;
+    }
     for (const set of RG.pointSets(o)) {
       if (opt.layerOk && set.L && !opt.layerOk(set.L)) continue;
       const n = set.pts.length >> 1, wg = set.wg, arr = bones.map(() => new Array(n).fill(0));
@@ -129,8 +148,11 @@
   RG.importSVG = (text, P, name = 'SVG') => {
     const doc = new DOMParser().parseFromString(text, 'image/svg+xml'), root0 = doc.documentElement;
     if (!root0 || root0.nodeName.toLowerCase() !== 'svg') throw new Error('Fichier SVG illisible');
-    const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:800px;visibility:hidden;pointer-events:none';
-    const svg = document.importNode(root0, true); host.appendChild(svg); document.body.appendChild(host);
+    const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:800px;opacity:0;pointer-events:none';
+    const svg = document.importNode(root0, true);
+    // la feuille de style des icônes (svg{fill:none;stroke:currentColor…}) ne doit pas s'appliquer au fichier importé : valeurs SVG par défaut, sauf attributs du fichier
+    svg.setAttribute('style', ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-opacity', 'fill-opacity'].map(k => `${k}:${svg.getAttribute(k) || 'initial'}`).join(';') + ';' + (svg.getAttribute('style') || ''));
+    host.appendChild(svg); document.body.appendChild(host);
     try {
       const NS = 'http://www.w3.org/2000/svg', tmp = document.createElementNS(NS, 'path'); svg.appendChild(tmp);
       const o = RG.gp(name), mats = [], matIdx = (sc, fc, so, fo) => { const k = [sc, fc, so, fo].join(); let i = mats.findIndex(m => m.k === k); if (i < 0) { mats.push({ k, m: RG.mat('Couleur ' + (mats.length + 1), sc || '#1b1b1f', fc || '#ffffff', so, fo) }); i = mats.length - 1; } return i; };

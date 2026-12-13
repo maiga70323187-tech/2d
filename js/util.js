@@ -127,7 +127,25 @@ window.PA = window.PA || {};
     } catch (e) { dlCap = null; }
     return dlCap;
   }
+  /* Application Android (APK) : la coquille native expose window.PixanimAndroid.
+     Le fichier est envoyé par morceaux (base64) puis enregistré dans Téléchargements/Pixanim, ou partagé. */
+  const NATIVE = window.PixanimAndroid || null;
+  const b64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+  async function nativeSave(blob, filename, share) {
+    const id = NATIVE.begin(filename, blob.type || 'application/octet-stream');
+    if (id === 'perm') throw new Error('perm');
+    if (!id) throw new Error('begin');
+    const CH = 786432; // multiple de 3 : chaque morceau donne un base64 autonome
+    for (let o = 0; o < blob.size; o += CH) if (!NATIVE.append(id, await b64(blob.slice(o, o + CH)))) { NATIVE.cancel(id); throw new Error('write'); }
+    const where = NATIVE.finish(id, !!share);
+    if (!where) throw new Error('finish');
+    return where;
+  }
   async function saveFile(blob, filename) {
+    if (NATIVE) {
+      try { const where = await nativeSave(blob, filename, false); toast('Enregistré dans ' + where, 3500); return true; }
+      catch (e) { console.error(e); toast(e.message === 'perm' ? 'Autorisez l\'accès aux fichiers, puis touchez à nouveau' : 'Enregistrement impossible', 3500); return false; }
+    }
     const cap = await getDownloads();
     if (cap) {
       try { await cap.save({ filename, data: blob }); return true; }
@@ -142,11 +160,29 @@ window.PA = window.PA || {};
     } catch (e) { toast('Téléchargement impossible ici'); return false; }
   }
   async function shareFile(blob, filename, title) {
+    if (NATIVE) {
+      try { await nativeSave(blob, filename, true); return true; }
+      catch (e) { console.error(e); toast(e.message === 'perm' ? 'Autorisez l\'accès aux fichiers, puis touchez à nouveau' : 'Partage impossible', 3500); return false; }
+    }
     try {
       const file = new File([blob], filename, { type: blob.type });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return true; }
     } catch (e) { if (e && e.name === 'AbortError') return false; }
     toast('Partage non disponible : utilisez Télécharger');
+    return false;
+  }
+
+  /* Bouton « retour » d'Android : ferme d'abord ce qui est ouvert, puis revient à l'accueil. false = rien à fermer (l'appli passe en arrière-plan). */
+  function back() {
+    const vis = e => e && !e.hidden && e.offsetParent !== null;
+    const d = $('#dialog'); if (!d.hidden) { if (d.querySelector('#pbar')) return true; /* calcul en cours : on ne quitte pas */ const b = d.querySelector('[data-r="0"]') || d.querySelector('[data-r="1"]'); if (b) b.click(); else d.hidden = true; return true; }
+    if (!$('#sheet').hidden) { closeSheet(); return true; }
+    const pop = $('#popover'); if (pop && !pop.hidden) { pop.hidden = true; pop.innerHTML = ''; return true; }
+    const f = $('#full'); if (f.classList.contains('active')) { const b = f.querySelector('.formtop .ib, [aria-label="Retour"], [aria-label="Fermer"]'); if (b) b.click(); else closeFull(); return true; }
+    for (const s of document.querySelectorAll('.screen.sub.active, #newproj.active')) { const b = s.querySelector('[data-close]'); if (b) { b.click(); return true; } }
+    const mp = $('#mgPanel'); if (vis(mp)) { const b = mp.querySelector('[data-p="x"]'); if (b) { b.click(); return true; } }
+    const rig = $('#rig'); if (rig && rig.classList.contains('active') && rig.classList.contains('side-open')) { $('#rgSideClose').click(); return true; }
+    for (const [s, b] of [['editor', 'eBack'], ['montage', 'mgBack'], ['rig', 'rgBack']]) if ($('#' + s).classList.contains('active')) { $('#' + b).click(); return true; }
     return false;
   }
 
@@ -162,7 +198,7 @@ window.PA = window.PA || {};
 
   Object.assign(PA, {
     $, $$, esc, clamp, uid, icon, lerp, hexToRgb, rgbToHex, rgbToHsv, hsvToRgb, hsvToHex, hexToHsv,
-    toast, dialog, confirmBox, promptBox, openSheet, closeSheet, openFull, closeFull, pickFile, readAsDataURL,
+    toast, dialog, confirmBox, promptBox, openSheet, closeSheet, openFull, closeFull, pickFile, readAsDataURL, back, isNative: !!NATIVE,
     loadImage, dataURLToBlob, canvasToBlob, saveFile, shareFile, paintRange, debounce, nextFrame, sleep, fmtDur, makeCanvas
   });
 })(window.PA);
