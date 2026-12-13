@@ -63,10 +63,13 @@
     const { w, h, count } = o;
     // 1. Échantillonnage pour la palette
     const sampleFrames = Math.min(count, 10), per = Math.ceil(60000 / sampleFrames);
+    // pas premier avec la largeur : sinon l'échantillon retombe toujours sur les mêmes colonnes et rate les petites zones
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    let step = Math.max(1, Math.floor((w * h) / per)); while (step > 1 && gcd(step, w) !== 1) step++;
     const samples = [];
     for (let s = 0; s < sampleFrames; s++) {
-      const fi = Math.floor(s * count / sampleFrames), d = (await o.getFrame(fi)).data, step = Math.max(1, Math.floor((w * h) / per));
-      for (let p = 0; p < w * h; p += step) { const i = p * 4; if (o.transparent && d[i + 3] < 128) continue; samples.push(d[i], d[i + 1], d[i + 2]); }
+      const fi = Math.floor(s * count / sampleFrames), d = (await o.getFrame(fi)).data;
+      for (let p = s % step; p < w * h; p += step) { const i = p * 4; if (o.transparent && d[i + 3] < 128) continue; samples.push(d[i], d[i + 1], d[i + 2]); }
     }
     if (!samples.length) samples.push(0, 0, 0);
     const pal = medianCut(Uint8Array.from(samples), o.transparent ? 255 : 256);

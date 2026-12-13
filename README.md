@@ -11,7 +11,7 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 
 | Domaine | Contenu |
 |---|---|
-| Accueil | Onglets Projets / Films, recherche, menu par projet (renommer, dupliquer, sauvegarde .json, supprimer), onglet Découvrir (tutoriels, projet d'exemple) |
+| Accueil | Onglets Projets / Rigs / Montages / Films, recherche, menu par projet (renommer, dupliquer, sauvegarde .json, supprimer), onglet Découvrir (tutoriels, projet d'exemple) |
 | Nouveau projet | Nom, arrière-plan (couleurs, papiers, ciels, transparent, image, photo), 15 formats (YouTube, Instagram, TikTok, Statut WhatsApp…) ou taille libre, 1 à 60 images/s avec démonstration de la balle |
 | Outils | Pinceau (21 pinceaux), gomme (3 types), lasso libre ou rectangulaire, pot de peinture (tolérance, tous les calques), texte (7 polices) |
 | Réglages du trait | Taille, opacité, lissage (stabilisateur), pression du stylet ou simulée par la vitesse |
@@ -32,6 +32,18 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 | Habillage | Textes stylés (polices, couleur, fond, contour, ombre, alignement), 47 autocollants, animations d'entrée/sortie (12), effets (8), filtres (12) avec intensité, réglages (luminosité, contraste, saturation, température, teinte, vignette, flou), 12 transitions, arrière-plan flou ou couleur |
 | Son du montage | Musique, son d'une vidéo, voix off au micro, 8 effets sonores générés, sourdine par piste, formes d'onde |
 | Export du montage | MP4 (ou WebM) 480p, 720p ou 1080p, 24 à 60 i/s, calculé en temps réel, rangé dans « Films » ; un film Pixanim peut être envoyé au montage |
+| Rig 2D (procédé) | Onglet « Rigs » : même procédé que Grease Pencil — dessins vectoriels en calques → squelette → poids → contraintes → actions → film. 7 modes : Objet, Dessin, Sculpture, Édition, Édition du squelette, Pose, Peinture de poids |
+| Rig : dessin | Crayon (pression), marqueur, ligne, rectangle, ellipse, remplissage d'une zone fermée, gomme (points ou traits entiers) ; matériaux trait/aplat ; calques (opacité, fusion, masques) ; plusieurs dessins par calque ; import SVG ; images avec maillage déformable |
+| Rig : sculpture et édition | Saisir, lisser, épaisseur, pousser, pincer, torsion ; sélection de points (cadre, liés, inverser), déplacer/pivoter/échelle, fermer, subdiviser, lisser, simplifier, séparer |
+| Rig : squelette | Tracer des os, extruder, subdiviser, symétriser (.G/.D, .L/.R, gauche/droite), connecter, parenter, collections et couleurs, formes de contrôle, os souples (segments, poignées), chaîne IK automatique (cible + pôle) |
+| Rig : attache et poids | Poids automatiques, enveloppes ou groupes vides, parenté à un os ; peinture de poids (mélanger, ajouter, soustraire, flouter), normaliser, miroir, lisser, inverser ; calques verrouillables |
+| Rig : contraintes | IK (longueur de chaîne, pôle, limites), IK auto, Étirer vers, Copier position/rotation/échelle/transformations, Limiter position/rotation/échelle/distance, Suivre, Action, Enfant de, Ressort |
+| Rig : modificateurs | Armature, Treillis, Miroir, Décalage temporel (fixe, normal, inverse, aller-retour), Teinte, Épaisseur, Opacité, Bruit |
+| Rig : animation | Clés par canal (constante, linéaire, Bézier), clé auto, actions, pilotes (os, objet, modificateur, calque), bibliothèque de poses, coller en miroir, pelure d'oignon, timeline (résumé, os, dessins, son, bouche), annuler/rétablir |
+| Rig : visage | Paupières (masques + Limiter la position + curseur), sourcils (treillis), bouches A–H et X choisies par Décalage temporel piloté par un os, langue et dents masquées, tête qui tourne (Limiter la distance + 4 contraintes Action), cheveux et boucles d'oreilles à ressort |
+| Synchro labiale | Voix importée ou enregistrée au micro ; formes de bouche estimées par l'énergie et le timbre du son, affinées par le texte en français ; table modifiable, puis création des clés |
+| Rig d'exemple | « Awa » : visage complet, cheveux, bras en IK avec pôles, jambes en os souples |
+| Export du rig | MP4/WebM avec le son, GIF, PNG en .zip ; conversion en projet image par image |
 | Icônes | Jeu d'icônes duotone homogène (trait 1,8 px + aplats légers), dessiné pour Pixanim |
 | Export | MP4 (ou WebM selon le navigateur) avec son, GIF animé, séquence PNG en .zip, image PNG ; taille de sortie, répétitions, fond transparent, filigrane facultatif |
 | Gestes | 2 doigts : zoom/rotation/déplacement ; tap 2 doigts : annuler ; tap 3 doigts : rétablir ; raccourcis clavier |
@@ -41,6 +53,7 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 - Interface et identité visuelle originales : la logique d'usage s'inspire des applications de flipbook courantes, mais le nom, le logo, les icônes, les textes et les pinceaux sont propres à Pixanim.
 - Polices sous licence SIL Open Font (voir `fonts/`).
 - Le détourage automatique par intelligence artificielle n'est pas reproduit ; il est remplacé par « Retirer le fond uni ».
+- Module Rig : tout est calculé en 2D (la profondeur est un ordre d'affichage animable) ; la synchro labiale est une estimation à corriger, pas une reconnaissance vocale ; les poids automatiques demandent une retouche ; il n'y a pas d'éditeur NLA.
 - Les projets restent dans le navigateur de l'appareil : utilisez « Exporter une sauvegarde » pour les conserver ou les transférer.
 
 ## Structure
@@ -60,5 +73,12 @@ js/montage-engine.js montage : données, médias, rendu, son, export
 js/montage.js       montage : écran, timeline multipiste, outils, panneaux
 js/ui.js            barres et panneaux de l'éditeur
 js/export.js        « Créer le film »
+js/rig-core.js      rig : moteur (os, poids, treillis, contraintes, IK, actions, pilotes, rendu)
+js/rig-io.js        rig : poids automatiques, remplissage, import SVG, synchro labiale
+js/rig-char.js      rig : personnage d'exemple « Awa »
+js/rig.js           rig : écran, vue, modes, timeline, lecture
+js/rig-ops.js       rig : gestes (dessin, sculpture, édition, os, pose, poids) et actions
+js/rig-panels.js    rig : panneaux de propriétés
+js/rig-menus.js     rig : menus, synchro labiale, film, conversion, guide
 js/app.js           accueil, création de projet, Découvrir
 ```

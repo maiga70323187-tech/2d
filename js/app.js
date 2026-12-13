@@ -22,14 +22,14 @@
     $$('.navb').forEach(b => b.classList.toggle('on', b.dataset.nav === nav));
     $$('#homeTabs .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     if (showDisc) return renderDiscover();
-    if (tab === 'projects' || tab === 'montages') {
+    if (tab === 'projects' || tab === 'montages' || tab === 'rigs') {
       let ps = []; try { ps = await PA.DB.all('projects'); } catch (e) { }
-      ps = ps.filter(p => tab === 'montages' ? p.type === 'montage' : p.type !== 'montage');
+      ps = ps.filter(p => tab === 'montages' ? p.type === 'montage' : tab === 'rigs' ? p.type === 'rig' : p.type !== 'montage' && p.type !== 'rig');
       ps.sort((a, b) => (b.updated || 0) - (a.updated || 0));
       if (query) ps = ps.filter(p => (p.name || '').toLowerCase().includes(query));
       $('#projGrid').innerHTML = ps.length ? ps.map(p => `<div class="card" data-p="${esc(p.id)}"><button class="thumb" data-open aria-label="Ouvrir ${esc(p.name)}" style="aspect-ratio:${p.w}/${p.h}">${p.thumb ? `<img src="${p.thumb}" alt="">` : ''}
-          <span class="tags">${p.type === 'montage' ? `<i class="mcard-tag">${esc(p.ratio)}</i><i>${PA.fmtDur(Math.round((p.dur || 0) * 10), 10)}</i>` : `<i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i>`}</span></button><span class="more" data-menu role="button" aria-label="Options">${icon('more')}</span><div class="nm">${esc(p.name)}</div></div>`).join('')
-        : tab === 'montages' && !query ? `<div class="empty"><b>Aucun montage pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> pour monter vos vidéos, photos et films Pixanim : découpe, texte, musique, transitions, filtres…</div>` : `<div class="empty"><b>${query ? 'Aucun projet trouvé' : 'Aucune animation pour l\'instant'}</b>${query ? '' : 'Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre premier projet, ou ouvrez « Découvrir » pour un exemple.'}</div>`;
+          <span class="tags">${p.type === 'montage' ? `<i class="mcard-tag">${esc(p.ratio)}</i><i>${PA.fmtDur(Math.round((p.dur || 0) * 10), 10)}</i>` : p.type === 'rig' ? `<i class="mcard-tag rcard-tag">Rig</i><i>${PA.fmtDur(Math.max(1, (p.end || 1) - (p.start || 1) + 1), p.fps)}</i><i>${p.fps} i/s</i>` : `<i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i>`}</span></button><span class="more" data-menu role="button" aria-label="Options">${icon('more')}</span><div class="nm">${esc(p.name)}</div></div>`).join('')
+        : tab === 'rigs' && !query ? `<div class="empty"><b>Aucun rig pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> pour ouvrir le personnage d'exemple (visage, paupières, bouche, IK…) ou construire votre propre squelette, comme dans Grease Pencil.</div>` : tab === 'montages' && !query ? `<div class="empty"><b>Aucun montage pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> pour monter vos vidéos, photos et films Pixanim : découpe, texte, musique, transitions, filtres…</div>` : `<div class="empty"><b>${query ? 'Aucun projet trouvé' : 'Aucune animation pour l\'instant'}</b>${query ? '' : 'Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre premier projet, ou ouvrez « Découvrir » pour un exemple.'}</div>`;
       $$('#projGrid .card').forEach(c => { c.style.position = 'relative'; });
     } else {
       let ms = []; try { ms = await PA.DB.all('movies'); } catch (e) { }
@@ -49,13 +49,14 @@
     openProject(id);
   };
   $('#movieGrid').onclick = async e => { const c = e.target.closest('[data-m]'); if (!c) return; const m = await PA.DB.get('movies', c.dataset.m); if (m) PA.Export.showMovie(m); };
-  $('#newProjBtn').onclick = () => tab === 'montages' ? PA.Montage.create() : newProject();
+  $('#newProjBtn').onclick = () => tab === 'montages' ? PA.Montage.create() : tab === 'rigs' ? newRig() : newProject();
   App.showTab = t => { tab = t; nav = 'anim'; App.refresh(); };
   $('#homeMenu').onclick = () => homeMenu();
 
   async function openProject(id) {
     const p = await PA.DB.get('projects', id); if (!p) return toast('Projet introuvable');
     if (p.type === 'montage') { try { await PA.Montage.open(p); } catch (err) { console.error(err); toast('Ouverture impossible'); App.home(); } return; }
+    if (p.type === 'rig') { try { await PA.Rig.open(p); } catch (err) { console.error(err); toast('Ouverture impossible'); App.home(); } return; }
     try { await E.open(p); } catch (err) { console.error(err); toast('Ouverture impossible'); App.home(); }
   }
   App.openProject = openProject;
@@ -75,7 +76,7 @@
         if (a === 'dup') {
           const cells = await PA.DB.cellsByPrefix(p.id + '/'), nid = uid();
           await PA.DB.putMany([...cells].map(([k, v]) => [nid + k.slice(p.id.length), v]));
-          await PA.DB.put('projects', { ...p, id: nid, name: p.name + ' (copie)', created: Date.now(), updated: Date.now() }); App.refresh(); toast('Projet dupliqué'); return;
+          const np2 = { ...p, id: nid, name: p.name + ' (copie)', created: Date.now(), updated: Date.now() }; if (p.type === 'rig') PA.RG.remapKeys(np2, p.id, nid); await PA.DB.put('projects', np2); App.refresh(); toast('Projet dupliqué'); return;
         }
         if (a === 'bak') return exportBackup(p);
         if (a === 'del') { if (await PA.confirmBox('Supprimer le projet', `Supprimer définitivement « ${p.name} » ?`, 'Supprimer')) { await PA.DB.delPrefix(p.id + '/'); await PA.DB.del('projects', p.id); App.refresh(); toast('Projet supprimé'); } }
@@ -99,7 +100,7 @@
     const nid = uid(), entries = [];
     for (const [k, u] of Object.entries(data.cells || {})) entries.push([nid + '/' + k, await PA.dataURLToBlob(u)]);
     await PA.DB.putMany(entries);
-    await PA.DB.put('projects', { ...data.project, id: nid, updated: Date.now() });
+    const np3 = { ...data.project, id: nid, updated: Date.now() }; if (np3.type === 'rig') PA.RG.remapKeys(np3, data.project.id, nid); await PA.DB.put('projects', np3);
     tab = 'projects'; nav = 'anim'; App.refresh(); toast('Projet importé');
   }
 
@@ -257,19 +258,48 @@
     const cards = [
       ['start', '#FF5277', 'Bien démarrer', 'Votre première animation en cinq étapes.'],
       ['demo', '#14A38B', 'Exemple : la balle qui rebondit', 'Ouvrez un projet prêt à lire et à modifier.'],
+      ['rig', '#7C5CE0', 'Rig 2D : le personnage Awa', 'Squelette, paupières, sourcils, bouche, IK : animez sans redessiner.'],
       ['principles', '#E58E1A', 'Les 12 principes de l\'animation', 'Les bases du métier, en bref.'],
       ['onion', '#3C7EDB', 'La pelure d\'oignon', 'Voir l\'image précédente pour dessiner la suivante.'],
       ['roto', '#2E2E33', 'Décalquer une vidéo', 'Animer un mouvement réel avec la rotoscopie.'],
       ['fps', '#8A5A44', 'Combien d\'images par seconde ?', 'Choisir la bonne cadence.']
     ];
-    $('#discover').innerHTML = cards.map(([k, c, t, d]) => `<button class="dcard" data-k="${k}" style="background:${c}"><h3>${esc(t)}</h3><p>${esc(d)}</p><span class="go">${k === 'demo' ? 'Ouvrir l\'exemple' : 'Lire'}</span></button>`).join('');
+    $('#discover').innerHTML = cards.map(([k, c, t, d]) => `<button class="dcard" data-k="${k}" style="background:${c}"><h3>${esc(t)}</h3><p>${esc(d)}</p><span class="go">${k === 'demo' || k === 'rig' ? 'Ouvrir l\'exemple' : 'Lire'}</span></button>`).join('');
     $('#discover').onclick = e => {
       const b = e.target.closest('[data-k]'); if (!b) return;
       if (b.dataset.k === 'demo') return demoProject();
+      if (b.dataset.k === 'rig') return createRig('tpl');
       const [t, html] = ARTICLES[b.dataset.k];
       PA.openFull(`<div class="formtop"><button class="ib" id="artBack" aria-label="Retour">${icon('back')}</button></div><div class="article"><h2>${esc(t)}</h2>${html}</div>`, f => { $('#artBack', f).onclick = PA.closeFull; });
     };
   }
+
+  /* ---------- Rig 2D : création ---------- */
+  function newRig() {
+    openSheet(`<h3>Nouveau rig 2D</h3>
+      <button class="mi" data-k="tpl">${icon('rig')}<span>Personnage d'exemple « Awa »<br><small style="color:var(--mute);font-weight:400">Visage complet (paupières, sourcils, bouche A–X, langue, cheveux), bras IK, jambes souples</small></span></button>
+      <button class="mi" data-k="blank">${icon('bone')}<span>Rig vierge<br><small style="color:var(--mute);font-weight:400">Dessiner, construire le squelette, peindre les poids</small></span></button>
+      <button class="mi" data-k="svg">${icon('upload')}<span>Depuis un SVG<br><small style="color:var(--mute);font-weight:400">Chaque groupe devient un calque, chaque couleur un matériau</small></span></button>`, s => {
+      s.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; closeSheet(); createRig(b.dataset.k); };
+    });
+  }
+  async function createRig(kind) {
+    const RG = PA.RG; let P;
+    if (kind === 'tpl') { P = RG.template(); P.name = 'Awa – rig d\'exemple'; }
+    else {
+      let n = 1; try { n = (await PA.DB.all('projects')).filter(p => p.type === 'rig').length + 1; } catch (e) { }
+      const v = await PA.dialog({ title: kind === 'svg' ? 'Rig depuis un SVG' : 'Nouveau rig', ok: 'Créer', html: `<div class="fld"><span>Nom</span><input type="text" id="rgN" value="Rig ${n}" maxlength="40"></div><div class="fld"><span>Format</span><select id="rgS">${SIZES.map(([t, w, h], i) => `<option value="${i}" ${w === 1080 && h === 1350 ? 'selected' : ''}>${esc(t)} · ${w}×${h}</option>`).join('')}</select></div><div class="fld"><span>Images par seconde</span><select id="rgF">${[12, 24, 25, 30].map(f => `<option ${f === 24 ? 'selected' : ''}>${f}</option>`).join('')}</select></div>`, onOpen: (d, setVal) => setVal(() => ({ name: $('#rgN', d).value.trim() || 'Rig ' + n, size: SIZES[+$('#rgS', d).value], fps: +$('#rgF', d).value })) });
+      if (!v) return;
+      P = RG.project({ name: v.name, w: v.size[1], h: v.size[2], fps: v.fps });
+      if (kind === 'svg') {
+        const f = await PA.pickFile('.svg,image/svg+xml'); if (!f) return;
+        try { const o = RG.importSVG(await f.text(), P, (f.name || 'SVG').replace(/\.svg$/i, '').slice(0, 24)); if (!o.layers.length) return toast('Aucun tracé trouvé dans ce SVG'); o.z = 1; P.objs.push(o); P.active = o.id; } catch (e) { return toast(e.message || 'SVG illisible'); }
+      } else { const o = RG.gp('Dessin', P.w / 2, P.h / 2); o.z = 1; P.objs.push(o); P.active = o.id; }
+    }
+    try { await PA.DB.put('projects', P); await PA.Rig.open(P); await PA.Rig.saveNow(true); } catch (e) { console.error(e); toast('Création impossible'); App.home(); }
+    if (kind === 'tpl') toast('Touchez ▶ pour lire, ou un os pour poser le personnage', 3500);
+  }
+  App.createRig = createRig;
 
   /* ---------- Projet d'exemple : balle qui rebondit ---------- */
   async function demoProject() {
