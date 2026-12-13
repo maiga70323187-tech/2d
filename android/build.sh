@@ -15,7 +15,7 @@ KS=${PIXANIM_KEYSTORE:-keystore/pixanim-release.jks}
 rm -rf "$OUT"; mkdir -p "$OUT/assets/www" "$OUT/obj"
 
 # 1. Application web (sans le service worker, inutile dans l'APK)
-cp -r "$ROOT/index.html" "$ROOT/css" "$ROOT/js" "$ROOT/fonts" "$ROOT/icons" "$ROOT/manifest.webmanifest" "$OUT/assets/www/"
+cp -r "$ROOT/index.html" "$ROOT/css" "$ROOT/js" "$ROOT/fonts" "$ROOT/icons" "$ROOT/manifest.webmanifest" "$ROOT/exemples" "$OUT/assets/www/"
 
 # 2. Code natif → classes.dex
 javac -source 8 -target 8 -Xlint:-options -encoding UTF-8 -bootclasspath "$JAR" -classpath "$JAR" -d "$OUT/obj" src/app/pixanim/*.java

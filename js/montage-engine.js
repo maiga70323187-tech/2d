@@ -89,7 +89,8 @@
   function genThumbs(id) {
     thumbChain = thumbChain.then(async () => {
       const m = MG.M && MG.M.media[id]; if (!m || m.kind !== 'video' || !m.w) return;
-      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = MG.urls.get(id);
+      const u = MG.urls.get(id); if (!u) return; // média retiré entre-temps (annulation)
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = u;
       await once(v, 'loadeddata', 10000);
       const step = Math.max(0.5, m.dur / 60), n = Math.max(1, Math.ceil(m.dur / step)), h = 80, w = Math.round(h * m.w / m.h), arr = [];
       MG.thumbs.set(id, { step, arr });
@@ -152,7 +153,7 @@
     let v = MG.vids.get(cl.id);
     if (!v || v._src !== cl.media) {
       if (v) { v.pause(); v.removeAttribute('src'); }
-      v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v._src = cl.media; v.src = MG.urls.get(cl.media);
+      const u = MG.urls.get(cl.media); v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v._src = u ? cl.media : null; if (u) v.src = u;
       v.addEventListener('seeked', () => { if (v._want != null && Math.abs(v.currentTime - v._want) > 0.03 && v.paused) { const w = v._want; v._want = null; v.currentTime = w; } else MG.onSeeked && MG.onSeeked(); });
       v.addEventListener('loadeddata', () => MG.onSeeked && MG.onSeeked());
       MG.vids.set(cl.id, v);

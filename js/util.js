@@ -181,7 +181,8 @@ window.PA = window.PA || {};
     const f = $('#full'); if (f.classList.contains('active')) { const b = f.querySelector('.formtop .ib, [aria-label="Retour"], [aria-label="Fermer"]'); if (b) b.click(); else closeFull(); return true; }
     for (const s of document.querySelectorAll('.screen.sub.active, #newproj.active')) { const b = s.querySelector('[data-close]'); if (b) { b.click(); return true; } }
     const mp = $('#mgPanel'); if (vis(mp)) { const b = mp.querySelector('[data-p="x"]'); if (b) { b.click(); return true; } }
-    const rig = $('#rig'); if (rig && rig.classList.contains('active') && rig.classList.contains('side-open')) { $('#rgSideClose').click(); return true; }
+    const rig = $('#rig'); if (rig && rig.classList.contains('active') && PA.Rig && PA.Rig.AR) { PA.Rig.AR.cancel(); return true; }
+    if (rig && rig.classList.contains('active') && rig.classList.contains('side-open')) { $('#rgSideClose').click(); return true; }
     for (const [s, b] of [['editor', 'eBack'], ['montage', 'mgBack'], ['rig', 'rgBack']]) if ($('#' + s).classList.contains('active')) { $('#' + b).click(); return true; }
     return false;
   }

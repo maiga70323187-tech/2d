@@ -61,7 +61,9 @@
 
   /* Objets affichés au repos (édition de l'objet actif, squelette en édition) */
   function restSet() {
-    const s = new Set(), a = S.active(); if (!a) return s;
+    const s = new Set(), a = S.active();
+    if (S.AR) for (const id of S.AR.objs) s.add(id); // rig automatique : dessins au repos
+    if (!a) return s;
     if (['draw', 'sculpt', 'edit'].includes(S.mode)) s.add(a.id);
     if (S.mode === 'armedit') s.add(a.id);
     return s;
@@ -82,7 +84,7 @@
     c.setTransform(1, 0, 0, 1, 0, 0); const [x0, y0] = ap(V, 0, 0), [x1, y1] = ap(V, P.w, P.h);
     c.fillStyle = 'rgba(16,16,19,.62)'; c.beginPath(); c.rect(0, 0, cv.width, cv.height); c.rect(x0, y1, x1 - x0, y0 - y1); c.fill('evenodd');
     c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1; c.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
-    overlays(c, V, EV);
+    if (S.AR) S.AR.draw(c, V, EV, dpr); else overlays(c, V, EV);
     if (op && op.draw) { c.setTransform(1, 0, 0, 1, 0, 0); op.draw(c, V); }
     if (hover && ['sculpt', 'weight'].includes(S.mode) || hover && S.mode === 'draw' && S.tool.draw === 'erase') {
       const r = (S.mode === 'sculpt' ? S.opt.sR : S.mode === 'weight' ? S.opt.wR : S.opt.eraseR) * dpr;
@@ -226,11 +228,11 @@
     weight: [['wmix', 'Peindre', 'brush'], ['wadd', 'Ajouter', 'plus'], ['wsub', 'Soustraire', 'minus'], ['wblur', 'Flouter', 'wave']]
   };
   S.TOOLS = TOOLS;
-  S.ui = () => { if (!S.P) return; $('#rgModeName').textContent = MODES[S.mode][0]; $('#rgTitle').textContent = S.P.name; renderTools(); S.panel(); drawTL(); syncUndo(); S.redraw(); hint(); };
+  S.ui = () => { if (!S.P) return; if (S.AR) return S.AR.ui(); $('#rgModeName').textContent = MODES[S.mode][0]; $('#rgTitle').textContent = S.P.name; renderTools(); S.panel(); drawTL(); syncUndo(); S.redraw(); hint(); };
   function hint() {
     const a = S.active(), m = S.mode, t = S.tool[m], k = a && a.kind;
     const H = {
-      object: a ? `« ${a.name} » actif. Touchez un objet pour le choisir ; glissez pour le déplacer.` : 'Ajoutez un dessin, un squelette ou une image avec +.',
+      object: a ? `« ${a.name} » actif. Touchez un objet pour le choisir ; glissez pour le déplacer.` : 'Auto-rig : importez un SVG et laissez l\'outil construire le squelette. Ou ajoutez un dessin, un squelette ou une image avec +.',
       draw: 'Dessinez sur le calque actif de l\'image en cours. L\'objet est affiché au repos pendant le dessin.',
       sculpt: 'Glissez sur les traits pour les modeler (rayon et force dans les options).',
       edit: k === 'lat' ? 'Déplacez les points du treillis.' : k === 'img' ? 'Glissez pour placer le pivot (point d\'ancrage).' : 'Touchez des points ou tracez un cadre ; glissez la sélection pour la transformer.',
@@ -243,7 +245,7 @@
   function renderTools() {
     const m = S.mode, a = S.active();
     const acts = {
-      object: [['add', 'Ajouter', 'plus'], ['parent', 'Parenter', 'link'], ['dupo', 'Dupliquer', 'dup'], ['delo', 'Supprimer', 'trash']],
+      object: [['autorig', 'Auto-rig', 'sparkle'], ['add', 'Ajouter', 'plus'], ['parent', 'Parenter', 'link'], ['dupo', 'Dupliquer', 'dup'], ['delo', 'Supprimer', 'trash']],
       draw: [['layers', 'Calques', 'layers'], ['mats', 'Matériaux', 'palette'], ['newdraw', 'Dessin ◆', 'kf']],
       sculpt: [['layers', 'Calques', 'layers']],
       edit: a && a.kind === 'gp' ? [['all', 'Tout', 'check'], ['del', 'Supprimer', 'trash'], ['dupp', 'Dupliquer', 'dup'], ['mirx', 'Miroir X', 'fliph'], ['grp', 'Groupes', 'weight'], ['more', 'Plus', 'more']] : a && a.kind === 'img' ? [['mesh', 'Maillage', 'grid']] : [['all', 'Tout', 'check'], ['latreset', 'Réinitialiser', 'undo']],
@@ -316,6 +318,7 @@
 
   function startOp(p, e) {
     const m = S.mode, t = S.tool[m], a = S.active();
+    if (S.AR) return S.AR.op(p, e);
     if (m === 'object') return S.ops.object(p, e, t);
     if (!a) return null;
     if (m === 'draw') return t === 'fill' ? S.ops.fill(p) : t === 'erase' ? S.ops.erase(p) : ['line', 'rect', 'ellipse'].includes(t) ? S.ops.shape(p, t) : S.ops.pen(p, e, t);
@@ -478,7 +481,7 @@
     $('#rgKey').onclick = S.insertKey; $('#rgDelKey').onclick = S.deleteKey; $('#rgFit').onclick = fit;
     $('#rgOnion').onclick = () => { S.P.onion = S.P.onion || { on: false, before: 1, after: 1 }; S.P.onion.on = !S.P.onion.on; $('#rgOnion').classList.toggle('on', S.P.onion.on); S.save(); S.redraw(); };
     $('#rgActBtn').onclick = () => S.actionMenu && S.actionMenu(); $('#rgLip').onclick = () => S.lipSheet && S.lipSheet(); $('#rgGuide').onclick = () => S.guide && S.guide(); $('#rgMenu').onclick = () => S.mainMenu && S.mainMenu();
-    $('#rgTools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) { S.tool[S.mode] = b.dataset.t; renderTools(); hint(); S.redraw(); } else if (b.dataset.a) S.action(b.dataset.a); };
+    $('#rgTools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (S.AR) return S.AR.click(b.dataset.a, b); if (b.dataset.t) { S.tool[S.mode] = b.dataset.t; renderTools(); hint(); S.redraw(); } else if (b.dataset.a) S.action(b.dataset.a); };
     $('#rgOpt').addEventListener('input', e => { const k = e.target.dataset.o; if (k) { S.opt[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value; const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = e.target.value; if (e.target.type === 'range') e.target.style.setProperty('--p', (e.target.value - e.target.min) / (e.target.max - e.target.min) * 100 + '%'); hint(); S.redraw(); } if (e.target.dataset.g) { const a = S.active(); a.ag = +e.target.value; const arm = S.armOf(a), b = arm && arm.bones.find(x => x.name === a.groups[a.ag]); if (b) S.ab = b.id; S.redraw(); S.panel(); } });
     $('#rgOpt').onclick = e => { const b = e.target.closest('[data-a]'); if (b) S.action(b.dataset.a); };
     new ResizeObserver(() => { if (S.P) resize(); }).observe($('#rgStage'));
@@ -486,6 +489,7 @@
       if (!S.P || !$('#rig').classList.contains('active') || /input|textarea|select/i.test(e.target.tagName) || !$('#sheet').hidden || !$('#dialog').hidden) return;
       const k = e.key.toLowerCase();
       if (k === ' ') { spaceDown = true; e.preventDefault(); return; }
+      if (S.AR) { if (k === 'escape') S.AR.cancel(); if (k === 'enter') S.AR.click('done'); return; }
       if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? S.redo() : S.undo(); return; }
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); S.redo(); return; }
       if (k === 'tab') { e.preventDefault(); const a = S.active(); if (!a) return; if (e.ctrlKey && a.kind === 'arm') return S.setMode(S.mode === 'pose' ? 'object' : 'pose'); if (S.mode !== 'object') return S.setMode('object'); return S.setMode(a.kind === 'arm' ? 'armedit' : 'edit'); }

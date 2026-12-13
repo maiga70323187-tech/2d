@@ -131,10 +131,10 @@
   <nav class="tabs" id="homeTabs">
     <button class="tab on" data-tab="projects">Projets</button>
     <button class="tab" data-tab="rigs">Rigs</button>
-    <button class="tab" data-tab="montages">Montages</button>
     <button class="tab" data-tab="movies">Films</button>
   </nav>
   <div class="homebody">
+    <div id="projFilter" class="chips pfilter"><button data-f="all" class="on">Tout</button><button data-f="anim">Animations</button><button data-f="montage">Montages</button></div>
     <div id="projGrid" class="grid"></div>
     <div id="movieGrid" class="grid" hidden></div>
     <div id="discover" class="discover" hidden></div>
@@ -342,6 +342,8 @@
 <script src="js/rig-ops.js"></script>
 <script src="js/rig-panels.js"></script>
 <script src="js/rig-menus.js"></script>
+<script src="js/rig-auto.js"></script>
+<script src="js/anim-link.js"></script>
 <script src="js/app.js"></script>
 <script>
   /* Hors connexion : seulement sur un vrai site (https), pas dans un cadre intégré */

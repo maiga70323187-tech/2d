@@ -167,6 +167,7 @@
       <button class="mi" data-m="png">${icon('download')}<span>Exporter l'image actuelle (PNG)</span></button>
       <button class="mi" data-m="draw">${icon('settings')}<span>Réglages de dessin</span></button>
       <button class="mi" data-m="help">${icon('help')}<span>Gestes et raccourcis</span></button>
+      <button class="mi" data-m="mont">${icon('montage')}<span>Monter cette animation</span><small>texte, musique…</small></button>
       <button class="cta" data-m="film" style="margin-top:10px">Créer le film</button>`, s => {
       s.onclick = async e => {
         const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m;
@@ -175,7 +176,7 @@
         closeSheet();
         ({
           settings: settingsSheet, viewer: viewer, onionEdit: onionSheet, gridEdit: gridSheet, image: () => PA.Tools.addImage(), photo: () => PA.Tools.addImage(true),
-          video: () => PA.Tools.addVideo(), audio: () => PA.Timeline.open(), png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open()
+          video: () => PA.Tools.addVideo(), audio: () => PA.Timeline.open(), png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open(), mont: () => PA.AnimLink.toMontage(E.proj.id)
         })[m]();
       };
     });

@@ -356,7 +356,7 @@
   S.action = k => {
     const P = S.P, o = S.active(), m = S.mode;
     const A = {
-      add: () => S.addMenu(), parent: () => S.parentMenu(), dupo: dupObject, delo: delObject,
+      add: () => S.addMenu(), autorig: () => S.autoRig(), parent: () => S.parentMenu(), dupo: dupObject, delo: delObject,
       layers: () => { S.tab = 'layers'; S.openSide(); }, mats: () => { S.tab = 'mats'; S.openSide(); }, grp: () => { S.tab = 'groups'; S.openSide(); },
       newdraw: () => S.newDrawing(true),
       all: () => selectAll(true), none: () => selectAll(false),

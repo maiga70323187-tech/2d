@@ -50,6 +50,30 @@
     const m = blank(mv.name || 'Montage', ratio); await PA.DB.put('projects', m); PA.closeFull(); await Mont.open(m);
     await addBlobs([[mv.blob, mv.name + '.' + mv.ext]], 'main');
   };
+  const ratioFor = (w, h) => { const ar = w / h; return Object.keys(MG.RATIOS).sort((a, b) => Math.abs(MG.RATIOS[a][0] / MG.RATIOS[a][1] - ar) - Math.abs(MG.RATIOS[b][0] / MG.RATIOS[b][1] - ar))[0]; };
+  /* Animation Pixanim rendue en vidéo (PA.AnimLink) : nouveau montage ou montage existant */
+  Mont.addAnimation = async (r, montageId) => {
+    if (!M || M.id !== montageId) {
+      let m = montageId ? await PA.DB.get('projects', montageId) : null;
+      if (!m) { m = blank(r.name + ' · montage', ratioFor(r.w, r.h)); await PA.DB.put('projects', m); }
+      await Mont.open(m); MG.layout(); T = MG.total();
+    }
+    await addBlobs([[r.blob, r.name + '.' + r.ext]], 'main', { src: r.src });
+  };
+  async function animSheet2(target) {
+    PA.AnimLink.pick('Mes animations Pixanim', async id => {
+      const prog = PA.progress('Enregistrement de l\'animation…'); let r;
+      try { r = await PA.AnimLink.render(id, prog); } catch (e) { prog.close(); console.error(e); return toast(e.message || 'Rendu impossible'); }
+      prog.close(); await addBlobs([[r.blob, r.name + '.' + r.ext]], target, { src: r.src });
+    });
+  }
+  async function resync(cl) {
+    if (!cl || !cl.src) return; const p = await PA.DB.get('projects', cl.src.id); if (!p) return toast('L\'animation d\'origine a été supprimée');
+    const prog = PA.progress('Actualisation depuis « ' + p.name + ' »…'); let r, id;
+    try { r = await PA.AnimLink.render(cl.src.id, prog); id = await MG.addMedia(r.blob, r.name + '.' + r.ext); } catch (e) { prog.close(); console.error(e); return toast(e.message || 'Actualisation impossible'); }
+    prog.close(); const before = snap(), m = M.media[id];
+    cl.media = id; cl.kind = m.kind; cl.in = 0; delete cl.rev; cl.src = r.src; cl.dur = m.dur / (cl.speed || 1); commit(before); toast('Clip actualisé depuis l\'animation');
+  }
   Mont.open = async m => {
     if (MG.M) MG.unload();
     M = MG.M = m; M.bg = M.bg || { mode: 'blur', color: '#000000' }; M.media = M.media || {}; T = 0; sel = null; hist = []; fut = []; playing = false;
@@ -61,7 +85,7 @@
   async function close() {
     if (panel) closePanel(false);
     stop(); if (rec) await rec.stop(); PA.closeSheet(); await save(true); MG.unload(); M = null;
-    PA.App.home(); PA.App.showTab && PA.App.showTab('montages');
+    PA.App.home(); PA.App.showTab && PA.App.showTab('projects', 'montage');
   }
 
   /* ======================= Aperçu ======================= */
@@ -354,7 +378,7 @@
   function pickFiles(accept, multiple = true) {
     return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multiple; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res([...i.files]); i.remove(); }; i.click(); });
   }
-  async function addBlobs(list, target) {
+  async function addBlobs(list, target, meta) {
     const before = snap(), prog = PA.progress('Import des médias…'); let n = 0, last = null;
     try {
       for (const [blob, name] of list) {
@@ -371,7 +395,8 @@
         prog.set(++n / list.length);
       }
     } finally { prog.close(); }
-    if (last) { sel = last.id; commit(before); toast(n > 1 ? `${n} médias ajoutés` : 'Média ajouté'); }
+    if (last && meta && meta.src) last.src = meta.src;
+    if (last) { sel = last.id; commit(before); toast(meta && meta.src ? 'Animation ajoutée au montage' : n > 1 ? `${n} médias ajoutés` : 'Média ajouté'); }
   }
   function addAudioClip(id, start, dur, name) { const cl = MG.newClip({ kind: 'audio', media: id, start, dur }); cl.track = MG.freeTrack('audio', start, dur); M.clips.push(cl); return cl; }
   async function addFiles(target, accept) { const fs = await pickFiles(accept || 'video/*,image/*'); if (fs.length) await addBlobs(fs.map(f => [f, f.name]), target); }
@@ -379,13 +404,15 @@
     PA.openSheet(`<h3>${target === 'main' ? 'Ajouter à la piste principale' : 'Incrustation (image dans l\'image)'}</h3>
       <button class="mi" data-a="files">${icon('image')}<span>Vidéos et photos de l'appareil</span><small>plusieurs à la fois</small></button>
       <button class="mi" data-a="cam">${icon('camera')}<span>Filmer ou photographier</span></button>
-      <button class="mi" data-a="films">${icon('film')}<span>Mes films Pixanim</span><small>animations exportées</small></button>
+      <button class="mi" data-a="anims">${icon('layers')}<span>Mes animations Pixanim</span><small>image par image et rigs</small></button>
+      <button class="mi" data-a="films">${icon('film')}<span>Mes films Pixanim</span><small>films déjà créés</small></button>
       ${target === 'main' ? `<button class="mi" data-a="color">${icon('rect')}<span>Fond de couleur</span><small>pour un titre ou une transition</small></button>` : ''}`, s => {
       s.onclick = async e => {
         const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; PA.closeSheet();
         if (a === 'files') addFiles(target);
         if (a === 'cam') { const f = await PA.pickFile('video/*,image/*', 'environment'); if (f) addBlobs([[f, f.name]], target); }
         if (a === 'films') filmsSheet(target);
+        if (a === 'anims') animSheet2(target);
         if (a === 'color') { const before = snap(); MG.layout(); const ms = MG.mains(), at = ms.find(c => T >= c.start && T < c.start + c.dur), cl = MG.newClip({ kind: 'color', color: '#111111', track: MG.mainId(), dur: 3 }); M.clips.splice(at ? M.clips.indexOf(at) + 1 : M.clips.length, 0, cl); sel = cl.id; commit(before); colorClipSheet(cl); }
       };
     });
@@ -736,7 +763,7 @@
     flip: ['fliph', 'Miroir', c => { const b = snap(); c.flip = !c.flip; commit(b); }], rotate: ['rotate', 'Rotation', c => { const b = snap(), f = MG.tfAt(c, T - c.start); MG.setTf(c, T - c.start, { r: (Math.round(f.r / 90) * 90 + 90) % 360 }); commit(b); }],
     fit: ['ratio', 'Remplir', fitFill], freeze: ['freeze', 'Figer', freeze], extract: ['extract', 'Extraire le son', extractAudio], layer: ['layers', 'Changer de piste', switchLayer],
     crop: ['crop', 'Recadrer', cropMode], chroma: ['chroma', 'Fond vert', chromaPanel], reverse: ['reverse', 'Inverser', reverseClip],
-    edit: ['edit', 'Modifier', textSheet], color: ['palette', 'Couleur', colorClipSheet], replace: ['upload', 'Remplacer', replace],
+    edit: ['edit', 'Modifier', textSheet], color: ['palette', 'Couleur', colorClipSheet], replace: ['upload', 'Remplacer', replace], resync: ['redo', 'Actualiser', resync],
     dup: ['dup', 'Dupliquer', duplicate], del: ['trash', 'Supprimer', remove]
   };
   async function replace(cl) {
@@ -749,7 +776,7 @@
   function tools() {
     const cl = cur(); let keys;
     if (!cl) keys = ['media', 'audio', 'text', 'sticker', 'overlay', 'fxm', 'film', 'ratio', 'bg'];
-    else if (cl.kind === 'video') keys = ['back', 'split', 'speed', 'volume', 'crop', 'anim', 'fx', 'filter', 'adjust', 'chroma', 'reverse', 'opacity', 'fit', 'flip', 'rotate', 'freeze', 'extract', 'layer', 'replace', 'dup', 'del'];
+    else if (cl.kind === 'video') keys = ['back', ...(cl.src ? ['resync'] : []), 'split', 'speed', 'volume', 'crop', 'anim', 'fx', 'filter', 'adjust', 'chroma', 'reverse', 'opacity', 'fit', 'flip', 'rotate', 'freeze', 'extract', 'layer', 'replace', 'dup', 'del'];
     else if (cl.kind === 'image') keys = ['back', 'split', 'crop', 'anim', 'fx', 'filter', 'adjust', 'chroma', 'opacity', 'fit', 'flip', 'rotate', 'layer', 'replace', 'dup', 'del'];
     else if (cl.kind === 'color') keys = ['back', 'color', 'split', 'anim', 'fx', 'opacity', 'dup', 'del'];
     else if (cl.kind === 'text') keys = ['back', 'edit', 'anim', 'fx', 'opacity', 'rotate', 'split', 'dup', 'del'];

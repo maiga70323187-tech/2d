@@ -186,6 +186,7 @@
         const L = RG.layer(g === svg ? 'SVG' : (g.getAttribute('inkscape:label') || g.getAttribute('id') || 'Calque ' + (gi + 1)));
         const list = g.querySelectorAll('path,rect,circle,ellipse,line,polygon,polyline');
         for (const e of list) {
+          if (e === tmp) continue; // chemin de mesure interne : ne pas l'importer (sinon doublon noir quand le SVG n'a pas de groupe)
           const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
           const d = shapeD(e); if (!d) continue;
           const fc = toHex(cs.fill), scol = toHex(cs.stroke), fo = !!fc && parseFloat(cs.fillOpacity || 1) > 0, so = !!scol && parseFloat(cs.strokeWidth || 1) > 0;
