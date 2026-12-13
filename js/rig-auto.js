@@ -776,11 +776,12 @@
     const ctl = A.bones.filter(x => x.deform === false).length, ik = A.bones.reduce((s, x) => s + x.cons.filter(k => k.type === 'ik').length, 0), dr = (S.P.drivers || []).filter(d => d.auto === c.tag).length;
     openSheet(`<h3>${icon('check')} Rig créé</h3><p class="pnote">${A.bones.length} os dont ${ctl} contrôles · ${ik} chaîne(s) IK${dr ? ` · ${dr} pilote(s) (clignement)` : ''}${b.pieces ? ` · ${b.pieces} pièce(s) reliée(s)` : ''}${c.lip ? ' · bouche prête pour la synchro labiale' : ''}. Tout reste modifiable : mode Pose pour animer, Édition du squelette, Peinture de poids, ⋮ → « Rig automatique : replacer les points ».</p>
       ${acts.length ? `<div class="arsec">Essayer une animation prête</div>${acts.map(a => `<button class="mi" data-act="${a.id}">${icon('play')}<span>${esc(a.name)}<br><small style="color:var(--mute);font-weight:400">${a.len} images · ${(a.len / S.P.fps).toFixed(1).replace('.', ',')} s</small></span></button>`).join('')}` : ''}
-      <button class="mi" data-x="pose">${icon('rig')}<span>Animer moi-même (mode Pose)</span></button>
+      <button class="mi" data-x="anim">${icon('play')}<span>Animer dans un projet</span></button>
       <button class="mi" data-x="redo">${icon('undo')}<span>Revenir aux points de rig</span></button>`, s => (s.onclick = e => {
       const t = e.target.closest('[data-act],[data-x]'); if (!t) return; closeSheet();
       if (t.dataset.act) return playAction(t.dataset.act);
       if (t.dataset.x === 'redo') { S.undo(); restartLast(); }
+      if (t.dataset.x === 'anim' && PA.Char) PA.Char.animateIn(S.P.id);
     }));
   }
   function playAction(id) {

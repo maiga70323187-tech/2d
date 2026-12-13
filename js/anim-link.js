@@ -41,7 +41,9 @@
     const frame = async (i, cv) => {
       const c = cv.getContext('2d'), f = P.frames[i]; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.drawImage(bg, 0, 0);
       for (const L of P.layers) {
-        if (!L.visible) continue; const b = cells.get(`${P.id}/${f.id}/${L.id}`); if (!b) continue;
+        if (!L.visible) continue;
+        if (PA.Char && PA.Char.isChar(L)) { await PA.Char.ready(P, L); PA.Char.drawInto(c, P, L, f.id, [W / P.w, 0, 0, H / P.h, 0, 0]); continue; }
+        const b = cells.get(`${P.id}/${f.id}/${L.id}`); if (!b) continue;
         let bm; try { bm = await createImageBitmap(b); } catch (e) { continue; }
         c.globalAlpha = L.opacity ?? 1; c.globalCompositeOperation = L.blend || 'source-over'; c.drawImage(bm, 0, 0, W, H); bm.close && bm.close();
       }
@@ -81,9 +83,9 @@
 
   /* Liste des animations (image par image et rigs) */
   AL.pick = async (title, cb) => {
-    let ps = []; try { ps = (await PA.DB.all('projects')).filter(isAnim); } catch (e) { }
+    let ps = []; try { ps = (await PA.DB.all('projects')).filter(p => isAnim(p) && p.type !== 'rig'); } catch (e) { } // les personnages s'animent dans un projet
     ps.sort((a, b) => (b.updated || 0) - (a.updated || 0));
-    if (!ps.length) return toast('Aucune animation : créez d\'abord un projet image par image ou un rig');
+    if (!ps.length) return toast('Aucune animation : créez d\'abord un projet d\'animation');
     openSheet(`<h3>${esc(title)}</h3><p class="pnote">L'animation est enregistrée en vidéo (en temps réel), puis ajoutée au montage. Vous pourrez l'actualiser après l'avoir modifiée.</p><div class="mfilms">${ps.map(p => `<button data-id="${esc(p.id)}"><img src="${p.thumb || ''}" alt=""><span>${esc(p.name)}<br><small style="color:var(--mute)">${kindLabel(p)}</small></span></button>`).join('')}</div>`, s => {
       s.onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; closeSheet(); cb(b.dataset.id); };
     });

@@ -29,8 +29,8 @@
       ps.sort((a, b) => (b.updated || 0) - (a.updated || 0));
       if (query) ps = ps.filter(p => (p.name || '').toLowerCase().includes(query));
       $('#projGrid').innerHTML = ps.length ? ps.map(p => `<div class="card" data-p="${esc(p.id)}"><button class="thumb" data-open aria-label="Ouvrir ${esc(p.name)}" style="aspect-ratio:${p.w}/${p.h}">${p.thumb ? `<img src="${p.thumb}" alt="">` : ''}
-          <span class="tags">${p.type === 'montage' ? `<i class="mcard-tag">${esc(p.ratio)}</i><i>${PA.fmtDur(Math.round((p.dur || 0) * 10), 10)}</i>` : p.type === 'rig' ? `<i class="mcard-tag rcard-tag">Rig</i><i>${PA.fmtDur(Math.max(1, (p.end || 1) - (p.start || 1) + 1), p.fps)}</i><i>${p.fps} i/s</i>` : `<i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i>`}</span></button><div class="cfoot"><div class="nm">${esc(p.name)}</div><button class="more" data-menu aria-label="Options : renommer, supprimer…">${icon('more')}</button></div></div>`).join('')
-        : tab === 'rigs' && !query ? `<div class="empty"><b>Aucun rig pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> pour ouvrir le personnage d'exemple (visage, paupières, bouche, IK…) ou construire votre propre squelette, comme dans Grease Pencil.</div>` : filt === 'montage' && !query ? `<div class="empty"><b>Aucun montage pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> puis « Montage vidéo », ou dans une animation ⋮ → « Monter cette animation » : texte, musique, voix off, transitions, plusieurs scènes à la suite…</div>` : `<div class="empty"><b>${query ? 'Aucun projet trouvé' : 'Aucune animation pour l\'instant'}</b>${query ? '' : 'Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre premier projet, ou ouvrez « Découvrir » pour un exemple.'}</div>`;
+          <span class="tags">${p.type === 'montage' ? `<i class="mcard-tag">${esc(p.ratio)}</i><i>${PA.fmtDur(Math.round((p.dur || 0) * 10), 10)}</i>` : p.type === 'rig' ? `<i class="mcard-tag rcard-tag">Personnage</i>` : `<i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i>`}</span></button><div class="cfoot"><div class="nm">${esc(p.name)}</div><button class="more" data-menu aria-label="Options : renommer, supprimer…">${icon('more')}</button></div></div>`).join('')
+        : tab === 'rigs' && !query ? `<div class="empty"><b>Aucun personnage pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre personnage pas à pas (dessin, articulations, pièces) ou ouvrir le personnage d'exemple Awa. Pour l'animer, ajoutez-le ensuite dans un projet.</div>` : filt === 'montage' && !query ? `<div class="empty"><b>Aucun montage pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> puis « Montage vidéo », ou dans une animation ⋮ → « Monter cette animation » : texte, musique, voix off, transitions, plusieurs scènes à la suite…</div>` : `<div class="empty"><b>${query ? 'Aucun projet trouvé' : 'Aucune animation pour l\'instant'}</b>${query ? '' : 'Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre premier projet, ou ouvrez « Découvrir » pour un exemple.'}</div>`;
       $$('#projGrid .card').forEach(c => { c.style.position = 'relative'; });
     } else {
       let ms = []; try { ms = await PA.DB.all('movies'); } catch (e) { }
@@ -64,7 +64,7 @@
   $('#projGrid').addEventListener('contextmenu', e => { const card = e.target.closest('[data-p]'); if (!card) return; e.preventDefault(); lpCancel(); if (lpDone) return; lpDone = true; projectMenu(card.dataset.p); });
 
   /* Renommer / supprimer : communs à l'accueil et aux éditeurs (rig, image par image, montage) */
-  const KIND = p => p.type === 'rig' ? 'le rig' : p.type === 'montage' ? 'le montage' : 'l\'animation';
+  const KIND = p => p.type === 'rig' ? 'le personnage' : p.type === 'montage' ? 'le montage' : 'l\'animation';
   App.renameProject = async (p, onDone) => {
     const n = await PA.promptBox('Renommer ' + KIND(p), p.name, 'Nouveau nom'); const v = (n || '').trim();
     if (!v || v === p.name) return false; p.name = v.slice(0, 40);
@@ -77,7 +77,7 @@
     if (!ok) return false;
     if (closeFirst) await closeFirst();
     await PA.DB.delPrefix(p.id + '/'); await PA.DB.del('projects', p.id);
-    App.refresh(); toast((p.type === 'rig' ? 'Rig' : p.type === 'montage' ? 'Montage' : 'Projet') + ' supprimé'); return true;
+    App.refresh(); toast((p.type === 'rig' ? 'Personnage' : p.type === 'montage' ? 'Montage' : 'Projet') + ' supprimé'); return true;
   };
   $('#movieGrid').onclick = async e => { const c = e.target.closest('[data-m]'); if (!c) return; const m = await PA.DB.get('movies', c.dataset.m); if (m) PA.Export.showMovie(m); };
   $('#newProjBtn').onclick = () => tab === 'rigs' ? newRig() : filt === 'montage' ? PA.Montage.create() : filt === 'anim' ? newProject() : newSheet();
@@ -86,9 +86,9 @@
   function newSheet() {
     openSheet(`<h3>Nouveau projet</h3>
       <button class="mi" data-k="anim">${icon('brush')}<span>Animation image par image<br><small style="color:var(--mute);font-weight:400">Dessiner chaque image, pelure d'oignon, calques, son</small></span></button>
-      <button class="mi" data-k="rig">${icon('rig')}<span>Animation avec un rig 2D<br><small style="color:var(--mute);font-weight:400">Rig automatique depuis un SVG, os, IK, visage, animations prêtes</small></span></button>
+      <button class="mi" data-k="rig">${icon('rig')}<span>Animation avec un personnage<br><small style="color:var(--mute);font-weight:400">Importer un personnage de l'atelier et le poser image par image</small></span></button>
       <button class="mi" data-k="mont">${icon('montage')}<span>Montage vidéo<br><small style="color:var(--mute);font-weight:400">Assembler vos animations, vidéos et photos : texte, musique, transitions</small></span></button>`, s => {
-      s.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; closeSheet(); ({ anim: newProject, rig: newRig, mont: () => PA.Montage.create() })[b.dataset.k](); };
+      s.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; closeSheet(); ({ anim: newProject, rig: () => newProject(true), mont: () => PA.Montage.create() })[b.dataset.k](); };
     });
   }
   $('#homeMenu').onclick = () => homeMenu();
@@ -104,19 +104,21 @@
   async function projectMenu(id) {
     let p0 = null; try { p0 = await PA.DB.get('projects', id); } catch (e) { }
     if (!p0) return toast('Projet introuvable');
-    openSheet(`<h3 class="pmh">${esc(p0.name)}<small>${p0.type === 'rig' ? 'Rig 2D' : p0.type === 'montage' ? 'Montage vidéo' : 'Animation image par image'}</small></h3>
+    openSheet(`<h3 class="pmh">${esc(p0.name)}<small>${p0.type === 'rig' ? 'Personnage' : p0.type === 'montage' ? 'Montage vidéo' : 'Animation image par image'}</small></h3>
       <button class="mi" data-a="open">${icon('edit')}<span>Ouvrir</span></button>
-      ${p0 && p0.type !== 'montage' ? `<button class="mi" data-a="mont">${icon('montage')}<span>Monter cette animation</span><small>texte, musique…</small></button>` : ''}
+      ${p0.type === 'rig' ? `<button class="mi" data-a="anim">${icon('play')}<span>Animer dans un projet…</span><small>le poser image par image</small></button>` : ''}
+      ${p0 && p0.type !== 'montage' && p0.type !== 'rig' ? `<button class="mi" data-a="mont">${icon('montage')}<span>Monter cette animation</span><small>texte, musique…</small></button>` : ''}
       <button class="mi" data-a="ren">${icon('font')}<span>Renommer</span></button>
       <button class="mi" data-a="dup">${icon('dup')}<span>Dupliquer</span></button>
       <button class="mi" data-a="bak">${icon('save')}<span>Exporter une sauvegarde (.json)</span></button>
-      <button class="mi" data-a="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer ${p0.type === 'rig' ? 'le rig' : p0.type === 'montage' ? 'le montage' : 'le projet'}</span></button>`, s => {
+      <button class="mi" data-a="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer ${p0.type === 'rig' ? 'le personnage' : p0.type === 'montage' ? 'le montage' : 'le projet'}</span></button>`, s => {
       s.onclick = async e => {
         const b = e.target.closest('[data-a]'); if (!b) return; closeSheet();
         const p = await PA.DB.get('projects', id); if (!p) return;
         const a = b.dataset.a;
         if (a === 'open') return openProject(id);
         if (a === 'mont') return PA.AnimLink.toMontage(id);
+        if (a === 'anim') return PA.Char.animateIn(id);
         if (a === 'ren') return App.renameProject(p);
         if (a === 'dup') {
           const cells = await PA.DB.cellsByPrefix(p.id + '/'), nid = uid();
@@ -168,9 +170,9 @@
 
   /* ======================= Nouveau projet ======================= */
   let np = null;
-  async function newProject() {
+  async function newProject(withChar, charId) {
     let n = 1; try { n = (await PA.DB.all('projects')).length + 1; } catch (e) { }
-    np = { name: '', placeholder: 'Projet ' + n, bg: { type: 'paper', paper: 'white' }, w: 1280, h: 720, size: 'YouTube (720p)', fps: 12 };
+    np = { name: '', placeholder: 'Projet ' + n, bg: { type: 'paper', paper: 'white' }, w: 1280, h: 720, size: 'YouTube (720p)', fps: 12, withChar: withChar === true, charId: charId || null };
     $('#npName').value = ''; $('#npName').placeholder = 'Nommez votre animation';
     showScreen('newproj'); syncNP();
   }
@@ -197,11 +199,15 @@
     const P = {
       id: uid(), name, w: np.w, h: np.h, fps: np.fps, bg: np.bg, bgVisible: true,
       layers: [{ id: uid(), name: 'Calque 1', visible: true, opacity: 1, locked: false, blend: 'source-over' }],
-      frames: [{ id: uid() }], created: Date.now(), updated: Date.now()
+      frames: Array.from({ length: np.withChar ? np.fps * 2 : 1 }, () => ({ id: uid() })), created: Date.now(), updated: Date.now()
     };
+    const wc = np.withChar, cid = np.charId;
     await PA.DB.put('projects', P); hideScreen('newproj'); np = null;
     await E.open(P);
+    // animation avec un personnage : 2 secondes d'images vides, puis choix (ou import direct) du personnage
+    if (cid) await PA.Char.importInto(cid); else if (wc) PA.Char.pick();
   };
+  App.newProject = newProject;
 
   /* ---------- Tailles ---------- */
   function renderSizes() {
@@ -303,7 +309,7 @@
     const cards = [
       ['start', '#FF5277', 'Bien démarrer', 'Votre première animation en cinq étapes.'],
       ['demo', '#14A38B', 'Exemple : la balle qui rebondit', 'Ouvrez un projet prêt à lire et à modifier.'],
-      ['rig', '#7C5CE0', 'Rig 2D : le personnage Awa', 'Squelette, paupières, sourcils, bouche, IK : animez sans redessiner.'],
+      ['rig', '#7C5CE0', 'Personnage d\'exemple : Awa', 'Un personnage prêt à animer : ajoutez-le dans un projet et posez-le image par image.'],
       ['principles', '#E58E1A', 'Les 12 principes de l\'animation', 'Les bases du métier, en bref.'],
       ['onion', '#3C7EDB', 'La pelure d\'oignon', 'Voir l\'image précédente pour dessiner la suivante.'],
       ['roto', '#2E2E33', 'Décalquer une vidéo', 'Animer un mouvement réel avec la rotoscopie.'],
@@ -321,20 +327,26 @@
 
   /* ---------- Rig 2D : création ---------- */
   function newRig() {
-    openSheet(`<h3>Nouveau rig 2D</h3>
-      <button class="mi" data-k="auto">${icon('sparkle')}<span>Rig automatique <b class="new">NOUVEAU</b><br><small style="color:var(--mute);font-weight:400">Importez un SVG ou une image, placez les points de rig : squelette, contrôles et animations prêtes</small></span></button>
-      <button class="mi" data-k="tpl">${icon('rig')}<span>Personnage d'exemple « Awa »<br><small style="color:var(--mute);font-weight:400">Visage complet (paupières, sourcils, bouche A–X, langue, cheveux), bras IK, jambes souples</small></span></button>
-      <button class="mi" data-k="blank">${icon('bone')}<span>Rig vierge<br><small style="color:var(--mute);font-weight:400">Dessiner, construire le squelette, peindre les poids</small></span></button>
-      <button class="mi" data-k="svg">${icon('upload')}<span>Depuis un SVG<br><small style="color:var(--mute);font-weight:400">Chaque groupe devient un calque, chaque couleur un matériau</small></span></button>`, s => {
+    const sm = t => `<br><small style="color:var(--mute);font-weight:400">${t}</small>`;
+    openSheet(`<h3>Nouveau personnage</h3>
+      <button class="mi" data-k="guide">${icon('sparkle')}<span>Créer mon personnage pas à pas <b class="new">CONSEILLÉ</b>${sm('Importez votre dessin, touchez les articulations, reliez les pièces, testez : pensé pour le téléphone')}</span></button>
+      <button class="mi" data-k="tpl">${icon('rig')}<span>Personnage d'exemple « Awa »${sm('Prêt à animer : visage, paupières, bouche, bras et jambes')}</span></button>
+      <button class="mi" data-k="auto">${icon('target')}<span>Rig automatique${sm('Placer des points de rig sur un SVG (version d\'essai)')}</span></button>
+      <button class="mi" data-k="svg">${icon('upload')}<span>Atelier avancé depuis un SVG${sm('Chaque groupe devient un calque, squelette à construire soi-même')}</span></button>
+      <button class="mi" data-k="blank">${icon('bone')}<span>Atelier avancé vierge${sm('Dessiner, construire le squelette, peindre les poids')}</span></button>`, s => {
       s.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; closeSheet(); createRig(b.dataset.k); };
     });
   }
   async function createRig(kind) {
     const RG = PA.RG; let P;
-    if (kind === 'tpl') { P = RG.template(); P.name = 'Awa – rig d\'exemple'; }
-    else {
+    if (kind === 'tpl') { P = RG.template(); P.name = 'Awa (exemple)'; }
+    else if (kind === 'guide') {
       let n = 1; try { n = (await PA.DB.all('projects')).filter(p => p.type === 'rig').length + 1; } catch (e) { }
-      const v = await PA.dialog({ title: kind === 'svg' ? 'Rig depuis un SVG' : kind === 'auto' ? 'Rig automatique' : 'Nouveau rig', ok: 'Créer', html: `<div class="fld"><span>Nom</span><input type="text" id="rgN" value="Rig ${n}" maxlength="40"></div><div class="fld"><span>Format</span><select id="rgS">${SIZES.map(([t, w, h], i) => `<option value="${i}" ${w === 1080 && h === 1350 ? 'selected' : ''}>${esc(t)} · ${w}×${h}</option>`).join('')}</select></div><div class="fld"><span>Images par seconde</span><select id="rgF">${[12, 24, 25, 30].map(f => `<option ${f === 24 ? 'selected' : ''}>${f}</option>`).join('')}</select></div>`, onOpen: (d, setVal) => setVal(() => ({ name: $('#rgN', d).value.trim() || 'Rig ' + n, size: SIZES[+$('#rgS', d).value], fps: +$('#rgF', d).value })) });
+      const name = await PA.promptBox('Nom du personnage', 'Personnage ' + n, 'Nom'); if (name === null || name === undefined) return;
+      P = RG.project({ name: (name || '').trim().slice(0, 40) || 'Personnage ' + n, w: 1080, h: 1350, fps: 24 });
+    } else {
+      let n = 1; try { n = (await PA.DB.all('projects')).filter(p => p.type === 'rig').length + 1; } catch (e) { }
+      const v = await PA.dialog({ title: kind === 'svg' ? 'Rig depuis un SVG' : kind === 'auto' ? 'Rig automatique' : 'Nouveau rig', ok: 'Créer', html: `<div class="fld"><span>Nom</span><input type="text" id="rgN" value="Personnage ${n}" maxlength="40"></div><div class="fld"><span>Format</span><select id="rgS">${SIZES.map(([t, w, h], i) => `<option value="${i}" ${w === 1080 && h === 1350 ? 'selected' : ''}>${esc(t)} · ${w}×${h}</option>`).join('')}</select></div><div class="fld"><span>Images par seconde</span><select id="rgF">${[12, 24, 25, 30].map(f => `<option ${f === 24 ? 'selected' : ''}>${f}</option>`).join('')}</select></div>`, onOpen: (d, setVal) => setVal(() => ({ name: $('#rgN', d).value.trim() || 'Rig ' + n, size: SIZES[+$('#rgS', d).value], fps: +$('#rgF', d).value })) });
       if (!v) return;
       P = RG.project({ name: v.name, w: v.size[1], h: v.size[2], fps: v.fps });
       if (kind === 'svg') {
@@ -343,8 +355,9 @@
       } else if (kind === 'blank') { const o = RG.gp('Dessin', P.w / 2, P.h / 2); o.z = 1; P.objs.push(o); P.active = o.id; }
     }
     try { await PA.DB.put('projects', P); await PA.Rig.open(P); await PA.Rig.saveNow(true); } catch (e) { console.error(e); toast('Création impossible'); App.home(); }
-    if (kind === 'tpl') toast('Touchez ▶ pour lire, ou un os pour poser le personnage', 3500);
+    if (kind === 'tpl') toast('Awa est prête : touchez « Animer dans un projet » pour l\'animer', 3500);
     if (kind === 'auto' && PA.Rig.P === P) PA.Rig.autoRig();
+    if (kind === 'guide' && PA.Rig.P === P) PA.Rig.builder();
   }
   App.createRig = createRig;
 

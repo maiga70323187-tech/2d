@@ -13,7 +13,7 @@
     if (!bound) { bind(); bound = true; }
     UI.selectTool(E.tool, true); UI.showActionBar(null); UI.updateHeader(); $('#eRuler').classList.toggle('on', false); $('#eMoveCanvas').classList.toggle('on', E.moveMode);
   };
-  UI.updateHeader = () => { if (!E.proj) return; $('#layerBadge').textContent = E.proj.layers.length; E.updateUndo(); const tl = PA.Timeline && PA.Timeline.isOpen; $('#eAudio').classList.toggle('on', !!tl); $('#eAudio').classList.toggle('dot', !tl && PA.Audio.hasAudio()); };
+  UI.updateHeader = () => { if (!E.proj) return; $('#layerBadge').textContent = E.proj.layers.length; E.updateUndo(); PA.Char && PA.Char.sync(); const tl = PA.Timeline && PA.Timeline.isOpen; $('#eAudio').classList.toggle('on', !!tl); $('#eAudio').classList.toggle('dot', !tl && PA.Audio.hasAudio()); };
   UI.setPlaying = p => { $('#ePlay use').setAttribute('href', p ? '#i-pause' : '#i-play'); $('#ePlay').setAttribute('aria-label', p ? 'Pause' : 'Lecture'); };
   UI.markStrip = (idx = E.fi, playing) => {
     $$('#strip .fr[data-i]').forEach(b => b.classList.toggle('on', +b.dataset.i === idx));
@@ -160,6 +160,7 @@
       <button class="mi" data-m="viewer">${icon('viewer')}<span>Visionneuse d'images</span></button>
       <div class="mi">${icon('onion')}<span>Pelure d'oignon</span><button data-m="onionEdit"><small>Modifier</small></button><button data-m="onion" aria-label="Activer la pelure d'oignon">${sw(P.onion.on)}</button></div>
       <div class="mi">${icon('grid')}<span>Grille</span><button data-m="gridEdit"><small>Modifier</small></button><button data-m="grid" aria-label="Afficher la grille">${sw(P.grid.on)}</button></div>
+      <button class="mi" data-m="char">${icon('rig')}<span>Ajouter un personnage</span><small>à poser et animer</small></button>
       <button class="mi" data-m="image">${icon('image')}<span>Ajouter une image</span></button>
       <button class="mi" data-m="photo">${icon('camera')}<span>Prendre une photo</span></button>
       <button class="mi" data-m="video">${icon('video')}<span>Ajouter une vidéo</span></button>
@@ -177,7 +178,7 @@
         if (m === 'grid') { P.grid.on = !P.grid.on; b.firstElementChild.classList.toggle('on', P.grid.on); E.dirtyMeta = true; E.saveSoon(); E.redraw(); return; }
         closeSheet();
         ({
-          settings: settingsSheet, viewer: viewer, onionEdit: onionSheet, gridEdit: gridSheet, image: () => PA.Tools.addImage(), photo: () => PA.Tools.addImage(true),
+          settings: settingsSheet, viewer: viewer, char: () => PA.Char.pick(), onionEdit: onionSheet, gridEdit: gridSheet, image: () => PA.Tools.addImage(), photo: () => PA.Tools.addImage(true),
           video: () => PA.Tools.addVideo(), audio: () => PA.Timeline.open(), png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open(), mont: () => PA.AnimLink.toMontage(E.proj.id),
           ren: () => PA.App.renameProject(E.proj, async () => { E.dirtyMeta = true; await E.saveNow(); }),
           del: () => PA.App.deleteProject(E.proj, async () => { await E.close(); PA.App.home(); })
@@ -263,19 +264,21 @@
   function layersSheet() {
     const P = E.proj, fid = E.curFrame().id;
     const rows = P.layers.map((L, i) => ({ L, i })).reverse().map(({ L, i }) => `<div class="lyr ${i === E.li ? 'on' : ''}" data-l="${i}">
-        <canvas width="128" height="80"></canvas><button class="ln" data-act="sel">${esc(L.name)}<small>${Math.round(L.opacity * 100)} %${L.blend && L.blend !== 'source-over' ? ' · ' + (BLENDS.find(b => b[0] === L.blend) || [, ''])[1] : ''}</small></button>
+        <canvas width="128" height="80"></canvas><button class="ln" data-act="sel">${esc(L.name)}<small>${L.rig ? 'Personnage · ' : ''}${Math.round(L.opacity * 100)} %${L.blend && L.blend !== 'source-over' ? ' · ' + (BLENDS.find(b => b[0] === L.blend) || [, ''])[1] : ''}</small></button>
         <button class="ib ${L.visible ? '' : 'off'}" data-act="vis" aria-label="Visibilité">${icon(L.visible ? 'eye' : 'eyeoff')}</button>
         <button class="ib ${L.locked ? 'on' : 'off'}" data-act="lock" aria-label="Verrouiller">${icon(L.locked ? 'lock' : 'unlock')}</button>
         <button class="ib" data-act="more" aria-label="Options du calque">${icon('more')}</button></div>`).join('');
-    openSheet(`<h3>Calques <button class="btn acc" id="lyAdd" style="padding:8px 14px">+ Ajouter</button></h3>${rows}
+    openSheet(`<h3>Calques <span style="display:flex;gap:6px"><button class="btn" id="lyChar" style="padding:8px 12px">+ Personnage</button><button class="btn acc" id="lyAdd" style="padding:8px 12px">+ Dessin</button></span></h3>${rows}
       <div class="lyr"><canvas width="128" height="80" id="lyBg"></canvas><button class="ln" id="lyBgBtn">Arrière-plan<small>Toucher pour changer</small></button>
       <button class="ib ${P.bgVisible === false ? 'off' : ''}" id="lyBgVis" aria-label="Visibilité de l'arrière-plan">${icon(P.bgVisible === false ? 'eyeoff' : 'eye')}</button></div>`, s => {
       $$('.lyr[data-l]', s).forEach(row => {
-        const i = +row.dataset.l, L = P.layers[i], c = $('canvas', row).getContext('2d'), ce = E.cells.get(E.ckey(fid, L.id));
-        if (ce && ce.cv) c.drawImage(ce.cv, 0, 0, 128, 80);
+        const i = +row.dataset.l, L = P.layers[i], cv = $('canvas', row), c = cv.getContext('2d'), ce = E.cells.get(E.ckey(fid, L.id));
+        if (L.rig && PA.Char) PA.Char.thumb(cv, P, L, fid);
+        else if (ce && ce.cv) c.drawImage(ce.cv, 0, 0, 128, 80);
       });
       const bc = $('#lyBg', s).getContext('2d'); if (E.bgCanvas && P.bg.type !== 'transparent') bc.drawImage(E.bgCanvas, 0, 0, 128, 80);
       $('#lyAdd', s).onclick = () => { if (PA.Layers.add()) layersSheet(); };
+      $('#lyChar', s).onclick = () => { closeSheet(); PA.Char.pick(); };
       $('#lyBgBtn', s).onclick = async () => { closeSheet(); const bg = await PA.App.pickBackground(P.bg); if (bg) { P.bg = bg; await E.buildBackground(); changed(); } };
       $('#lyBgVis', s).onclick = () => { P.bgVisible = P.bgVisible === false; changed(); E.drawStrip(); layersSheet(); };
       s.onclick = async e => {
@@ -296,7 +299,7 @@
       <button class="mi" data-m="up">${icon('up')}<span>Monter</span></button>
       <button class="mi" data-m="down">${icon('down')}<span>Descendre</span></button>
       <button class="mi" data-m="dup">${icon('dup')}<span>Dupliquer le calque</span></button>
-      <button class="mi" data-m="merge">${icon('layers')}<span>Fusionner avec le calque du dessous</span></button>
+      ${L.rig ? `<button class="mi" data-m="bake">${icon('brush')}<span>Convertir en dessin</span><small>pour retoucher au pinceau</small></button>` : `<button class="mi" data-m="merge">${icon('layers')}<span>Fusionner avec le calque du dessous</span></button>`}
       <button class="mi" data-m="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer le calque</span></button>
       <button class="btn" data-m="back" style="width:100%;margin-top:8px">Retour aux calques</button>`, s => {
       bindRange(s, 'lOp', v => v + ' %', v => { L.opacity = v / 100; E.flats.clear(); E.redraw(); E.dirtyMeta = true; E.saveSoon(); });
@@ -310,6 +313,7 @@
         if (m === 'down') { PA.Layers.move(i, -1); return layersSheet(); }
         if (m === 'dup') { await PA.Layers.duplicate(i); return layersSheet(); }
         if (m === 'merge') { closeSheet(); await PA.Layers.mergeDown(i); return layersSheet(); }
+        if (m === 'bake') { closeSheet(); await PA.Char.bakeLayer(L); return layersSheet(); }
         if (m === 'del') { closeSheet(); await PA.Layers.remove(i); return layersSheet(); }
         if (m === 'back') return layersSheet();
       };
@@ -349,8 +353,8 @@
     $('#actionBar').onclick = e => { const b = e.target.closest('[data-a]'); if (b) onAction(b.dataset.a); };
     $('#eBack').onclick = async () => { await E.close(); PA.App.home(); };
     $('#eRuler').onclick = () => { if (UI.bar === 'guide') UI.showActionBar(null); else { if (E.floating) E.commitFloating(); UI.showActionBar('guide'); } };
-    $('#eCopy').onclick = () => E.copy();
-    $('#ePaste').onclick = () => E.paste();
+    $('#eCopy').onclick = () => (PA.Char && PA.Char.isChar(E.curLayer()) && !E.floating ? PA.Char.copyPose() : E.copy());
+    $('#ePaste').onclick = () => (PA.Char && PA.Char.isChar(E.curLayer()) && !E.floating ? PA.Char.pastePose() : E.paste());
     $('#eUndo').onclick = () => E.undo();
     $('#eRedo').onclick = () => E.redo();
     $('#eMoveCanvas').onclick = () => { E.moveMode = !E.moveMode; $('#eMoveCanvas').classList.toggle('on', E.moveMode); toast(E.moveMode ? 'Un doigt déplace le canevas' : 'Mode dessin'); };

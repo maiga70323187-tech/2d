@@ -201,12 +201,14 @@
       await E.commitFloating();
       for (const f of P.frames) { const k = E.ckey(f.id, L.id); if (E.cells.has(k)) { E.cells.delete(k); E.pendingDel.add(k); } }
       P.layers.splice(i, 1); E.li = clamp(E.li >= i ? E.li - 1 : E.li, 0, P.layers.length - 1);
+      if (PA.Char && L.rig) await PA.Char.removed(P, L);
       E.clearHistory(); Layers.changed(); return true;
     },
     async duplicate(i) {
       const P = E.proj; if (P.layers.length >= MAX_LAYERS) return toast(`Maximum ${MAX_LAYERS} calques`);
       await E.commitFloating();
       const L = P.layers[i], N = { ...L, id: uid(), name: L.name + ' (copie)' };
+      if (L.rig) N.rig = PA.Char.cloneRig(L.rig); // calque personnage : clés et réglages indépendants
       for (const f of P.frames) { const c = E.cells.get(E.ckey(f.id, L.id)); if (c) E.cells.set(E.ckey(f.id, N.id), { cv: c.cv ? E.cloneCanvas(c.cv) : null, blob: c.blob, dirty: true }); }
       P.layers.splice(i + 1, 0, N); E.li = i + 1; Layers.changed(); E.saveSoon();
     },
@@ -214,6 +216,7 @@
     async mergeDown(i) {
       const P = E.proj; if (i < 1) return toast('Aucun calque en dessous');
       const up = P.layers[i], lo = P.layers[i - 1];
+      if ((up.rig || lo.rig) && PA.Char) return toast('Un calque personnage ne se fusionne pas. Utilisez « Convertir en dessin » d\'abord (menu Plus du personnage).');
       if (!await PA.confirmBox('Fusionner', `Fusionner « ${up.name} » avec « ${lo.name} » sur toutes les images ? L'historique d'annulation sera vidé.`, 'Fusionner', false)) return;
       await E.commitFloating();
       const prog = PA.progress('Fusion des calques…');

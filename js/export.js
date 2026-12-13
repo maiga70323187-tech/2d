@@ -14,7 +14,9 @@
       else { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); }
     }
     for (const L of P.layers) {
-      if (!L.visible) continue; const ce = E.cells.get(E.ckey(f.id, L.id)); if (!ce) continue;
+      if (!L.visible) continue;
+      if (PA.Char && PA.Char.isChar(L)) { await PA.Char.ready(P, L); PA.Char.drawInto(c, P, L, f.id, [W / P.w, 0, 0, H / P.h, 0, 0]); continue; }
+      const ce = E.cells.get(E.ckey(f.id, L.id)); if (!ce) continue;
       let src = ce.cv, tmp = null; if (!src && ce.blob) { tmp = await createImageBitmap(ce.blob); src = tmp; }
       if (!src) continue;
       c.globalAlpha = L.opacity; c.globalCompositeOperation = L.blend || 'source-over'; c.drawImage(src, 0, 0, W, H);

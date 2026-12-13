@@ -190,7 +190,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .dact{display:flex;justify-content:flex-end;gap:18px;margin-top:14px}
 .dact button{color:var(--acc);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.4px;padding:8px 4px}
 .dact button.mute{color:var(--mute)}
-.toast{position:fixed;left:50%;bottom:calc(110px + var(--bot));transform:translateX(-50%);background:#f3f3f5;color:#111;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:500;z-index:80;max-width:90%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.toast{position:fixed;left:50%;bottom:calc(110px + var(--bot));transform:translateX(-50%);background:#f3f3f5;color:#111;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:500;z-index:80;max-width:90%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4);pointer-events:none}
 .viewer{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column}
 #viewerCanvas{flex:1;width:100%;min-height:0;object-fit:contain}
 .vbar{display:flex;align-items:center;justify-content:space-between;padding:8px 8px calc(8px + var(--bot));color:#ddd;font-size:13px}
@@ -523,3 +523,44 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .arreset{display:flex;align-items:center;gap:6px;margin:8px 0 2px;padding:6px 8px;border-radius:10px;font-size:11.5px;color:var(--mute)}
 .arreset svg{width:14px;height:14px}
 #rgTitle{cursor:pointer}
+/* Calque personnage (animation image par image) */
+.charbar{display:none;gap:2px;background:var(--panel);border-radius:14px;padding:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.charbar::-webkit-scrollbar{display:none}
+#editor.charmode #toolPill,#editor.charmode #optPill{display:none!important}
+#editor.charmode .charbar{display:flex}
+.cbtn{flex:none;min-width:44px;height:46px;padding:2px 3px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#d9d9de}
+.cbtn svg{width:20px;height:20px}
+.cbtn span{font-size:9.5px;font-weight:600;line-height:1.1;white-space:nowrap}
+.cbtn.on{background:var(--acc);color:#fff}
+.fr.k::after{content:'';position:absolute;left:5px;bottom:5px;width:8px;height:8px;background:#ffc531;border:1.5px solid #1e1e20;transform:rotate(45deg);border-radius:1px}
+/* Atelier Personnages : création seulement (l'animation se fait dans un projet) */
+#rig .rtrans,#rig .rtlwrap{display:none!important}
+.rfoot{display:flex;gap:8px;align-items:center;padding:6px 10px calc(6px + var(--bot));background:#19191c;border-top:1px solid #222;flex:none}
+.rfoot .btn{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.rfoot .btn svg{width:18px;height:18px}
+.rfoot .btn.on{background:var(--acc);color:#fff}
+.rfoot .cta{flex:1;margin:0;padding:11px 10px;font-size:14px}
+#rig.ar .rfoot,#rig.gd .rfoot{display:none!important}
+/* Assistant pas à pas (atelier Personnages) : carte d'instructions en haut, grands boutons en bas */
+#rig.gd .rtools,#rig.gd .rhint,#rig.gd .ropts,#rig.gd #rgMenu{display:none!important}
+#rig.gd .rbody{margin-bottom:0}
+.gdtop{position:relative;flex:none;margin:8px 8px 0;display:flex;gap:8px;align-items:center;background:rgba(30,30,34,.95);border:1px solid #34343a;border-radius:14px;padding:8px 6px 8px 12px;z-index:3;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.gdtop[hidden],.gdbar[hidden]{display:none!important}
+.gdtx{flex:1;min-width:0}
+.gdst{font-size:11px;font-weight:700;color:var(--acc);letter-spacing:.03em;text-transform:uppercase}
+.gdmsg{font-size:14px;line-height:1.35;color:#ededf2;margin-top:2px}
+.gdmsg b{color:#fff}
+.gdside{color:#9fd8ff;font-size:12.5px;white-space:nowrap}
+.gdsub{font-size:12px;line-height:1.35;color:#a5a5b0;margin-top:3px}
+.gdsteps{display:flex;gap:4px;margin-top:7px}
+.gdsteps i{flex:1;height:3px;border-radius:2px;background:#3a3a42}
+.gdsteps i.on{background:var(--acc)}
+svg.gdman{width:52px;height:56px;flex:none;fill:none;stroke:none}
+.gdtop .gdfit{width:36px;height:36px;flex:none;align-self:flex-start}
+.gdbar{display:flex;gap:6px;padding:6px 8px calc(6px + var(--bot));background:#19191c;border-top:1px solid #222;flex:none}
+.gdbar button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;border-radius:12px;background:#26262b;color:#e9e9ee;font:600 11.5px Poppins,sans-serif;border:0;padding:4px 2px;cursor:pointer}
+.gdbar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gdbar button svg{width:22px;height:22px}
+.gdbar button.cta{background:var(--acc);color:#fff}
+.gdbar button.on{box-shadow:inset 0 0 0 2px var(--acc);color:#fff}
+.gdbar button:disabled{opacity:.38;cursor:default}

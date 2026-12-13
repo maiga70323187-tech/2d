@@ -130,7 +130,7 @@
   <div class="searchrow" id="searchRow" hidden><input id="homeSearch" type="search" placeholder="Rechercher un projet"></div>
   <nav class="tabs" id="homeTabs">
     <button class="tab on" data-tab="projects">Projets</button>
-    <button class="tab" data-tab="rigs">Rigs</button>
+    <button class="tab" data-tab="rigs">Personnages</button>
     <button class="tab" data-tab="movies">Films</button>
   </nav>
   <div class="homebody">
@@ -309,6 +309,7 @@
     <button class="ract" id="rgActBtn" title="Actions"><svg><use href="#i-film"/></svg><span id="rgAct">Animation</span></button>
   </div>
   <div class="rtlwrap"><canvas id="rgTl"></canvas></div>
+  <div class="rfoot"><button class="btn" id="rgTest"><svg><use href="#i-rig"/></svg><span>Tester la pose</span></button><button class="cta" id="rgAnimate">Animer dans un projet</button></div>
 </section>
 
 <!-- Feuille du bas générique -->
@@ -344,6 +345,8 @@
 <script src="js/rig-menus.js"></script>
 <script src="js/rig-auto.js"></script>
 <script src="js/anim-link.js"></script>
+<script src="js/char-layer.js"></script>
+<script src="js/rig-guide.js"></script>
 <script src="js/app.js"></script>
 <script>
   /* Hors connexion : seulement sur un vrai site (https), pas dans un cadre intégré */

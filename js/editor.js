@@ -79,7 +79,9 @@
     const P = E.proj, s = E.flatScale, cv = makeCanvas(P.w * s, P.h * s), c = cv.getContext('2d');
     c.imageSmoothingQuality = 'high';
     for (const L of P.layers) {
-      if (!L.visible) continue; const k = ckey(fid, L.id), ce = E.cells.get(k); if (!ce) continue;
+      if (!L.visible) continue;
+      if (PA.Char && PA.Char.isChar(L)) { await PA.Char.ready(P, L); PA.Char.drawInto(c, P, L, fid, [cv.width / P.w, 0, 0, cv.height / P.h, 0, 0]); continue; }
+      const k = ckey(fid, L.id), ce = E.cells.get(k); if (!ce) continue;
       let src = ce.cv; let tmp = null;
       if (!src) { if (!ce.blob) continue; tmp = await createImageBitmap(ce.blob); src = tmp; }
       c.globalAlpha = L.opacity; c.globalCompositeOperation = L.blend || 'source-over';
@@ -166,6 +168,9 @@
   const toScr = (x, y) => { const v = E.view, c = Math.cos(v.r), s = Math.sin(v.r); return { x: v.tx + (x * c - y * s) * v.s, y: v.ty + (x * s + y * c) * v.s }; };
   E.toDoc = toDoc; E.toScr = toScr;
   function setDocTransform(c) { const v = E.view, cs = Math.cos(v.r) * v.s * dpr, sn = Math.sin(v.r) * v.s * dpr; c.setTransform(cs, sn, -sn, cs, v.tx * dpr, v.ty * dpr); }
+  /* document → pixels CSS de la vue (points de pose du calque personnage) ; docMatrix : document → pixels du canevas */
+  E.viewMatrix = () => { const v = E.view, cs = Math.cos(v.r) * v.s, sn = Math.sin(v.r) * v.s; return [cs, sn, -sn, cs, v.tx, v.ty]; };
+  const docMatrix = () => E.viewMatrix().map(x => x * dpr);
 
   let badgeT;
   function badge(txt) { const b = $('#infoBadge'); b.textContent = txt; b.hidden = false; clearTimeout(badgeT); badgeT = setTimeout(() => (b.hidden = true), 1400); }
@@ -217,6 +222,7 @@
     // Calques
     P.layers.forEach((L, i) => {
       if (!L.visible) return;
+      if (PA.Char && PA.Char.isChar(L)) { PA.Char.drawView(c, P, L, E.fi, docMatrix(), redraw); return; }
       const ce = cell(fr.id, L.id); let src = ce && ce.cv;
       if (ce && !ce.cv) { ensureCanvas(fr.id, L.id).then(redraw); }
       const active = i === E.li && stroke;
@@ -248,6 +254,7 @@
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (F) drawFloatingUI(c, F);
     if (E.guide) drawGuide(c);
+    if (PA.Char) PA.Char.drawHandles(c);
     if (lassoPath && lassoPath.length > 1) {
       c.setLineDash([6, 5]); c.lineWidth = 1.5; c.strokeStyle = '#ff5277'; c.beginPath();
       lassoPath.forEach((p, i) => { const s = toScr(p.x, p.y); i ? c.lineTo(s.x, s.y) : c.moveTo(s.x, s.y); });
@@ -403,6 +410,7 @@
     if (E.floating) { const a = floatingAction(p, d); if (a) return a; await commitFloating(); return null; }
     if (E.mode === 'picker') return { up: () => pickColor(d) };
     const L = curLayer();
+    if (PA.Char && PA.Char.isChar(L)) return PA.Char.action(p, e);
     const needLayer = ['brush', 'eraser', 'fill', 'lasso', 'text'].includes(E.tool);
     if (needLayer && (L.locked || !L.visible)) { toast(L.locked ? 'Calque verrouillé' : 'Calque masqué'); return null; }
     await ensureFrame(curFrame().id);
@@ -444,7 +452,11 @@
     const c = makeCanvas(1, 1).getContext('2d', { willReadFrequently: true });
     if (bgCanvas && P.bg.type !== 'transparent') c.drawImage(bgCanvas, -x, -y);
     await ensureFrame(curFrame().id);
-    P.layers.forEach(L => { const ce = cell(curFrame().id, L.id); if (L.visible && ce && ce.cv) { c.globalAlpha = L.opacity; c.drawImage(ce.cv, -x, -y); } });
+    for (const L of P.layers) {
+      if (!L.visible) continue;
+      if (PA.Char && PA.Char.isChar(L)) { await PA.Char.ready(P, L); PA.Char.drawInto(c, P, L, curFrame().id, [1, 0, 0, 1, -x, -y]); continue; }
+      const ce = cell(curFrame().id, L.id); if (ce && ce.cv) { c.globalAlpha = L.opacity; c.drawImage(ce.cv, -x, -y); c.globalAlpha = 1; }
+    }
     const px = c.getImageData(0, 0, 1, 1).data;
     if (px[3] < 10) { toast('Aucune couleur ici'); return; }
     E.setColor(PA.rgbToHex(px[0], px[1], px[2])); toast('Couleur prélevée');
@@ -456,7 +468,11 @@
     const P = E.proj; if (x < 0 || y < 0 || x >= P.w || y >= P.h) return;
     const fr = curFrame(), L = curLayer(), W = P.w, H = P.h;
     const ref = makeCanvas(W, H), rc = ref.getContext('2d', { willReadFrequently: true });
-    if (E.opts.fill.all) P.layers.forEach(l => { const ce = cell(fr.id, l.id); if (l.visible && ce && ce.cv) { rc.globalAlpha = l.opacity; rc.drawImage(ce.cv, 0, 0); } });
+    if (E.opts.fill.all) for (const l of P.layers) {
+      if (!l.visible) continue;
+      if (PA.Char && PA.Char.isChar(l)) { await PA.Char.ready(P, l); PA.Char.drawInto(rc, P, l, fr.id, [1, 0, 0, 1, 0, 0]); continue; }
+      const ce = cell(fr.id, l.id); if (ce && ce.cv) { rc.globalAlpha = l.opacity; rc.drawImage(ce.cv, 0, 0); rc.globalAlpha = 1; }
+    }
     else { const ce = cell(fr.id, L.id); if (ce && ce.cv) rc.drawImage(ce.cv, 0, 0); }
     const d = rc.getImageData(0, 0, W, H).data, i0 = (y * W + x) * 4;
     const tr = d[i0], tg = d[i0 + 1], tb = d[i0 + 2], ta = d[i0 + 3], tol = E.opts.fill.tol * 2.55;
@@ -618,7 +634,7 @@
     const P = E.proj; i = clamp(i, 0, P.frames.length - 1);
     if (E.floating && !silent) await commitFloating();
     E.fi = i; await ensureFrame(P.frames[i].id);
-    redraw(); PA.UI && PA.UI.markStrip();
+    redraw(); PA.UI && PA.UI.markStrip(); PA.Char && PA.Char.onFrame();
   }
   E.gotoFrame = gotoFrame;
 
@@ -644,7 +660,7 @@
     strip.innerHTML = P.frames.map((f, i) => `<button class="fr${i === E.fi ? ' on' : ''}" data-fid="${f.id}" data-i="${i}" aria-label="Image ${i + 1}"><canvas width="${w * dp}" height="${h * dp}" style="width:${w}px"></canvas><i>${i + 1}</i></button>`).join('') +
       `<button class="fr add" id="addFrame" style="width:${w}px" aria-label="Ajouter une image">${icon('plus')}</button>`;
     P.frames.forEach(f => thumbQ.add(f.id)); runThumbs();
-    markStripScroll(); PA.Timeline && PA.Timeline.redraw();
+    markStripScroll(); PA.Timeline && PA.Timeline.redraw(); PA.Char && PA.Char.markKeys();
   }
   E.drawStrip = drawStrip;
   function markStripScroll() { const on = strip.querySelector('.fr.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
@@ -699,7 +715,7 @@
     if (!ce || !ce.cv) return;
     editLayer({ x0: 0, y0: 0, x1: E.proj.w, y1: E.proj.h }, c => c.clearRect(0, 0, E.proj.w, E.proj.h));
   };
-  async function afterFrames() { E.dirtyMeta = true; drawStrip(); await ensureFrame(curFrame().id); redraw(); E.saveSoon(); PA.UI && PA.UI.updateHeader(); }
+  async function afterFrames() { E.dirtyMeta = true; if (PA.Char && PA.Char.has(E.proj)) { PA.Char.rev++; E.flats.clear(); } drawStrip(); await ensureFrame(curFrame().id); redraw(); E.saveSoon(); PA.UI && PA.UI.updateHeader(); }
   E.afterFrames = afterFrames;
 
   /* ======================= Copier / coller ======================= */
@@ -792,7 +808,8 @@
     proj.grid = Object.assign({ on: false, size: Math.round(proj.h / 12), opacity: 0.35, color: '#4D96FF' }, proj.grid || {});
     E.flatScale = Math.min(1, FLAT_MAX / Math.max(proj.w, proj.h));
     const blobs = await PA.DB.cellsByPrefix(proj.id + '/');
-    for (const [k, b] of blobs) { if (k.includes('/~audio')) continue; E.cells.set(k, { cv: null, blob: b, dirty: false }); }
+    for (const [k, b] of blobs) { if (k.includes('/~audio') || k.includes('/~char/')) continue; E.cells.set(k, { cv: null, blob: b, dirty: false }); }
+    PA.Char && PA.Char.reset();
     PA.Timeline && PA.Timeline.reset();
     PA.Audio && await PA.Audio.loadProject(blobs);
     VW = 0; await buildBackground();
@@ -802,7 +819,7 @@
   E.close = async () => {
     if (PA.Audio && PA.Audio.rec) await PA.Audio.rec.stop();
     E.stop(); await commitFloating(); PA.Timeline && PA.Timeline.reset(); await E.saveNow();
-    E.proj = null; E.cells = new Map(); E.flats = new Map(); tintCache.clear();
+    E.proj = null; E.cells = new Map(); E.flats = new Map(); tintCache.clear(); PA.Char && PA.Char.reset();
   };
 
   /* ======================= Clavier ======================= */
