@@ -101,7 +101,14 @@
     if (G.step === 'test') return go(G.pieces.length > 1 ? 'parts' : 'joints');
     if (G.step === 'parts') return go('joints');
     if (G.step === 'joints') return go('draw');
+    const d = D();
+    if (d.returnTo) return leave(d.returnTo); // venu d'une animation (calques transformés) : on y retourne, rien n'est perdu
     S.close();
+  }
+  async function leave(id) {
+    stop(); S.stop && S.stop(); await S.saveNow(true); $('#rig').classList.remove('active'); S.P = null;
+    const bp = await PA.DB.get('projects', id).catch(() => null);
+    if (bp) PA.App.openProject(id); else PA.App.home();
   }
   function restPose() { const A = armObj(); if (A) for (const id of Object.keys(A.pose)) A.pose[id] = RG.rest0(); }
 
@@ -336,14 +343,14 @@
   async function finish() {
     const d = D(), A = armObj(), P = S.P; if (!A) return go('joints');
     S.commit(() => { for (const id of Object.keys(A.pose)) A.pose[id] = RG.rest0(); d.step = 'done'; P.active = A.id; }, { panel: false });
-    const back = d.returnTo || null; delete d.returnTo;
+    const back = d.returnTo || null, src = d.src || null; delete d.returnTo; delete d.src;
     stop(); S.mode = 'object'; S.ui(); S.fit(); await S.saveNow(true);
     const bp = back ? await PA.DB.get('projects', back).catch(() => null) : null;
-    openSheet(`<h3>${icon('check')} Personnage prêt</h3><p class="pnote">« ${esc(P.name)} » a ${A.bones.length} os. ${bp ? `Il va être ajouté à « ${esc(bp.name)} » sur son propre calque : vous le poserez image par image en glissant ses points.` : 'Pour l\'animer, ajoutez-le à un projet : vous le poserez image par image en glissant ses points.'}</p>
+    openSheet(`<h3>${icon('check')} Personnage prêt</h3><p class="pnote">« ${esc(P.name)} » a ${A.bones.length} os. ${bp ? (src ? `Il retourne dans « ${esc(bp.name)} », exactement à la place de votre dessin : vous l'animerez image par image en glissant ses points.` : `Il va être ajouté à « ${esc(bp.name)} » sur son propre calque : vous le poserez image par image en glissant ses points.`) : 'Pour l\'animer, ajoutez-le à un projet : vous le poserez image par image en glissant ses points.'}</p>
       <button class="mi" data-x="go">${icon('play')}<span>${bp ? `Retourner à « ${esc(bp.name)} »` : 'Animer dans un projet'}</span></button>
       <button class="mi" data-x="stay">${icon('rig')}<span>Rester dans l'atelier</span></button>`, s => (s.onclick = async e => {
       const b = e.target.closest('[data-x]'); if (!b) return; closeSheet(); if (b.dataset.x !== 'go') return;
-      if (bp && PA.Char.addTo) await PA.Char.addTo(bp, P.id); else PA.Char.animateIn(P.id);
+      if (bp && PA.Char.addTo) await PA.Char.addTo(bp, P.id, src ? { src } : undefined); else PA.Char.animateIn(P.id);
     }));
   }
 

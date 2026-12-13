@@ -564,3 +564,6 @@ svg.gdman{width:52px;height:56px;flex:none;fill:none;stroke:none}
 .gdbar button.cta{background:var(--acc);color:#fff}
 .gdbar button.on{box-shadow:inset 0 0 0 2px var(--acc);color:#fff}
 .gdbar button:disabled{opacity:.38;cursor:default}
+/* Calques → personnage */
+.mi.cfl canvas{width:56px;height:56px;flex:none;border-radius:8px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.mi.cfl:disabled{opacity:.45}

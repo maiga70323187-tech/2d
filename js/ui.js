@@ -161,6 +161,7 @@
       <div class="mi">${icon('onion')}<span>Pelure d'oignon</span><button data-m="onionEdit"><small>Modifier</small></button><button data-m="onion" aria-label="Activer la pelure d'oignon">${sw(P.onion.on)}</button></div>
       <div class="mi">${icon('grid')}<span>Grille</span><button data-m="gridEdit"><small>Modifier</small></button><button data-m="grid" aria-label="Afficher la grille">${sw(P.grid.on)}</button></div>
       <button class="mi" data-m="char">${icon('rig')}<span>Ajouter un personnage</span><small>à poser et animer</small></button>
+      <button class="mi" data-m="conv">${icon('layers')}<span>Transformer mes calques en personnage</span><small>pour ajouter un squelette</small></button>
       <button class="mi" data-m="image">${icon('image')}<span>Ajouter une image</span></button>
       <button class="mi" data-m="photo">${icon('camera')}<span>Prendre une photo</span></button>
       <button class="mi" data-m="video">${icon('video')}<span>Ajouter une vidéo</span></button>
@@ -178,7 +179,7 @@
         if (m === 'grid') { P.grid.on = !P.grid.on; b.firstElementChild.classList.toggle('on', P.grid.on); E.dirtyMeta = true; E.saveSoon(); E.redraw(); return; }
         closeSheet();
         ({
-          settings: settingsSheet, viewer: viewer, char: () => PA.Char.pick(), onionEdit: onionSheet, gridEdit: gridSheet, image: () => PA.Tools.addImage(), photo: () => PA.Tools.addImage(true),
+          settings: settingsSheet, viewer: viewer, char: () => PA.Char.pick(), conv: () => PA.Char.fromLayers(), onionEdit: onionSheet, gridEdit: gridSheet, image: () => PA.Tools.addImage(), photo: () => PA.Tools.addImage(true),
           video: () => PA.Tools.addVideo(), audio: () => PA.Timeline.open(), png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open(), mont: () => PA.AnimLink.toMontage(E.proj.id),
           ren: () => PA.App.renameProject(E.proj, async () => { E.dirtyMeta = true; await E.saveNow(); }),
           del: () => PA.App.deleteProject(E.proj, async () => { await E.close(); PA.App.home(); })
@@ -299,6 +300,7 @@
       <button class="mi" data-m="up">${icon('up')}<span>Monter</span></button>
       <button class="mi" data-m="down">${icon('down')}<span>Descendre</span></button>
       <button class="mi" data-m="dup">${icon('dup')}<span>Dupliquer le calque</span></button>
+      ${L.rig ? '' : `<button class="mi" data-m="conv">${icon('rig')}<span>Transformer en personnage</span><small>pour ajouter un squelette</small></button>`}
       ${L.rig ? `<button class="mi" data-m="bake">${icon('brush')}<span>Convertir en dessin</span><small>pour retoucher au pinceau</small></button>` : `<button class="mi" data-m="merge">${icon('layers')}<span>Fusionner avec le calque du dessous</span></button>`}
       <button class="mi" data-m="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer le calque</span></button>
       <button class="btn" data-m="back" style="width:100%;margin-top:8px">Retour aux calques</button>`, s => {
@@ -314,6 +316,7 @@
         if (m === 'dup') { await PA.Layers.duplicate(i); return layersSheet(); }
         if (m === 'merge') { closeSheet(); await PA.Layers.mergeDown(i); return layersSheet(); }
         if (m === 'bake') { closeSheet(); await PA.Char.bakeLayer(L); return layersSheet(); }
+        if (m === 'conv') { closeSheet(); return PA.Char.fromLayers([L.id]); }
         if (m === 'del') { closeSheet(); await PA.Layers.remove(i); return layersSheet(); }
         if (m === 'back') return layersSheet();
       };

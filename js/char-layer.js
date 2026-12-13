@@ -435,19 +435,22 @@
     ps.sort((a, b) => (b.updated || 0) - (a.updated || 0));
     openSheet(`<h3>Ajouter un personnage</h3><p class="pnote">Il arrive sur son propre calque. Vous le posez ensuite en glissant ses points, image par image.</p>
       ${ps.length ? `<div class="mfilms">${ps.map(p => `<button data-id="${esc(p.id)}"><img src="${p.thumb || ''}" alt=""><span>${esc(p.name)}</span></button>`).join('')}</div>` : '<p class="pnote"><b>Aucun personnage pour l\'instant.</b></p>'}
-      <button class="mi" data-new>${icon('plus')}<span>Créer un nouveau personnage</span></button>`, s => {
+      <button class="mi" data-new>${icon('plus')}<span>Créer un nouveau personnage</span></button>
+      <button class="mi" data-conv>${icon('layers')}<span>Transformer mes calques en personnage<br><small style="color:var(--mute);font-weight:400">Ce que vous avez dessiné ici reçoit un squelette</small></span></button>`, s => {
       s.onclick = async e => {
         const b = e.target.closest('[data-id]'); if (b) { closeSheet(); await C.importInto(b.dataset.id); return; }
         if (e.target.closest('[data-new]')) { closeSheet(); C.returnTo = P.id; await E.close(); PA.App.createRig('guide'); }
+        if (e.target.closest('[data-conv]')) { closeSheet(); C.fromLayers(); }
       };
     });
   };
-  C.importInto = async charId => {
-    const P = E.proj; if (!P) return;
+  /* opt.src (calques transformés en personnage) : le personnage se pose exactement sur le dessin d'origine, au-dessus des calques sources, qui sont masqués */
+  C.importInto = async (charId, opt = {}) => {
+    const P = E.proj; if (!P) return; const src = opt.src || null;
     if (P.layers.length >= MAX_LAYERS) return toast(`Maximum ${MAX_LAYERS} calques`);
     const R = await PA.DB.get('projects', charId); if (!R || R.type !== 'rig') return toast('Personnage introuvable');
     if (!(R.objs || []).some(o => o.kind === 'gp' || o.kind === 'img')) return toast('Ce personnage est vide');
-    const prog = PA.progress('Import du personnage…'); let L;
+    const prog = PA.progress('Import du personnage…'); let L, hid = false;
     try {
       await E.commitFloating();
       const asset = PA.uid(), objs = clone(R.objs), entries = [];
@@ -460,13 +463,24 @@
       const ch = { name: R.name, w: R.w, h: R.h, objs, drivers: clone(R.drivers || []), actions: clone((R.actions || []).filter(a => used.has(a.id))), poses: clone(R.poses || []), lip: R.lip ? clone(R.lip) : null };
       L = { id: PA.uid(), name: (R.name || 'Personnage').slice(0, 30), visible: true, opacity: 1, locked: false, blend: 'source-over', rig: { v: 1, src: R.id, asset, ch, box: [0, 0, 1, 1], base: null, keys: {}, ease: 'smooth', ik: false } };
       const r = await C.ready(P, L), box = sceneBox(r); L.rig.box = box;
-      const bw = box[2] - box[0], bh = box[3] - box[1], s = Math.min(0.8 * P.h / bh, 0.9 * P.w / bw);
-      L.rig.s0 = s; L.rig.base = { x: P.w / 2, y: Math.round(P.h * 0.92), s, flip: false };
+      const bw = box[2] - box[0], bh = box[3] - box[1];
+      if (src && R.w === P.w && R.h === P.h) {
+        // même cadre que l'animation : échelle 1, pieds au même endroit → le personnage recouvre exactement le dessin
+        L.rig.s0 = 1; L.rig.base = { x: (box[0] + box[2]) / 2, y: box[3], s: 1, flip: false };
+      } else {
+        const s = Math.min(0.8 * P.h / bh, 0.9 * P.w / bw);
+        L.rig.s0 = s; L.rig.base = { x: P.w / 2, y: Math.round(P.h * 0.92), s, flip: false };
+      }
       L.rig.keys[E.curFrame().id] = { t: { ...L.rig.base }, p: {} };
-      P.layers.splice(E.li + 1, 0, L); E.li = E.li + 1;
+      const ids = src ? P.layers.map((x, i) => (src.layers || []).includes(x.id) ? i : -1).filter(i => i >= 0) : [];
+      const at = ids.length ? Math.max(...ids) + 1 : E.li + 1;
+      P.layers.splice(at, 0, L); E.li = at;
+      if (ids.length && src.hide !== false) for (const x of P.layers) if (src.layers.includes(x.id)) x.visible = false;
+      hid = ids.length > 0 && src.hide !== false;
     } catch (e) { console.error(e); toast('Import impossible'); return; } finally { prog.close(); }
     C.rev++; PA.Layers.changed(); if (C.small()) C.focus();
-    toast(`« ${L.name} » ajouté : glissez ses points pour le poser`, 3500);
+    if (hid) { toast(`« ${L.name} » remplace votre dessin. Les calques d'origine sont masqués, pas supprimés. Glissez ses points pour l'animer.`, 5000); }
+    else toast(`« ${L.name} » ajouté : glissez ses points pour le poser`, 3500);
     return L;
   };
   /* « Animer dans un projet… » (atelier Personnages, menu d'une carte) : choisir ou créer l'animation, puis importer */
@@ -494,12 +508,98 @@
     });
   };
   /* Ouvrir l'animation P (en quittant l'atelier Personnages) et y ajouter le personnage */
-  C.addTo = async (P, charId) => {
+  C.addTo = async (P, charId, opt) => {
     if (PA.Rig && PA.Rig.P) { PA.Rig.stop && PA.Rig.stop(); await PA.Rig.saveNow(true); $('#rig').classList.remove('active'); PA.Rig.P = null; }
     if (E.proj && E.proj.id !== P.id) await E.close();
     if (!E.proj) await E.open(P);
-    return C.importInto(charId);
+    const fi = opt && opt.src ? E.proj.frames.findIndex(f => f.id === opt.src.frame) : -1;
+    if (fi >= 0 && fi !== E.fi) await E.gotoFrame(fi, true);
+    return C.importInto(charId, opt || {});
   };
+
+  /* ======================= Calques de dessin → personnage ======================= */
+  /* Le dessin de l'image actuelle, sur les calques choisis, devient un personnage (une pièce par calque, même cadre
+     que l'animation). L'assistant pas à pas s'ouvre aux articulations ; à la fin, le personnage revient dans
+     l'animation, posé exactement sur le dessin, et les calques d'origine sont masqués (pas supprimés). */
+  const DECOR = /d[ée]cor|fond|arri[eè]re|paysage|ciel|\bsol\b|background|\bbg\b/i;
+  function inkBox(cv) {
+    const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      let r = y * w * 4 + 3, a = -1, b = -1;
+      for (let x = 0; x < w; x++, r += 4) if (d[r] > 8) { if (a < 0) a = x; b = x; }
+      if (a >= 0) { if (y0 > y) y0 = y; y1 = y; if (a < x0) x0 = a; if (b > x1) x1 = b; }
+    }
+    return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
+  }
+  C.fromLayers = async pre => {
+    const P = E.proj; if (!P) return;
+    await E.commitFloating();
+    const fid = E.curFrame().id; await E.ensureFrame(fid);
+    const rows = [];
+    for (let i = P.layers.length - 1; i >= 0; i--) {
+      const L = P.layers[i]; if (isChar(L)) continue;
+      const ce = E.cells.get(E.ckey(fid, L.id)), cv = ce && ce.cv;
+      rows.push({ L, cv, box: cv ? inkBox(cv) : null });
+    }
+    const full = rows.filter(r => r.box);
+    if (!full.length) return toast('Rien à transformer : dessinez d\'abord votre personnage sur cette image', 3500);
+    const on = new Set(pre && pre.length ? full.filter(r => pre.includes(r.L.id)).map(r => r.L.id) : full.filter(r => r.L.visible && !DECOR.test(r.L.name)).map(r => r.L.id));
+    if (!on.size) full.forEach(r => on.add(r.L.id));
+    let hide = true;
+    const sw = v => `<i class="sw ${v ? 'on' : ''}"></i>`;
+    openSheet(`<h3>Transformer en personnage</h3>
+      <p class="pnote">Le dessin de l'<b>image ${E.fi + 1}</b> sur les calques cochés devient un personnage. Vous placerez ensuite ses articulations avec l'assistant, puis il revient ici, au même endroit, prêt à animer.</p>
+      ${rows.map(r => `<button class="mi cfl" data-l="${esc(r.L.id)}" ${r.box ? '' : 'disabled'}><canvas width="56" height="56"></canvas><span>${esc(r.L.name)}<br><small style="color:var(--mute);font-weight:400"></small></span>${r.box ? sw(on.has(r.L.id)) : ''}</button>`).join('')}
+      <p class="pnote">Astuce : un calque par partie (tête, corps, bras gauche, jambe droite…) donne des membres qui bougent proprement ; les calques ainsi nommés se relient tout seuls. Un seul calque marche aussi : le dessin se plie autour des os.</p>
+      <button class="mi" id="cfHide"><span>Masquer les calques d'origine à la fin<br><small style="color:var(--mute);font-weight:400">ils restent dans le projet</small></span>${sw(hide)}</button>
+      <button class="cta" id="cfGo" style="margin-top:10px">Continuer</button>`, s => {
+      const sub = (b, r) => { $('small', b).textContent = !r.box ? 'vide sur cette image' : on.has(r.L.id) ? 'fait partie du personnage' : r.L.visible ? 'reste un dessin' : 'calque masqué'; };
+      $$('.cfl', s).forEach(b => {
+        // vignette recadrée sur le dessin du calque, pour le reconnaître même s'il est petit dans l'image
+        const r = rows.find(x => x.L.id === b.dataset.l), cv = $('canvas', b), c = cv.getContext('2d'); sub(b, r);
+        c.fillStyle = '#fff'; c.fillRect(0, 0, 56, 56); if (!r.cv || !r.box) return;
+        const [x0, y0, x1, y1] = r.box, m = Math.max(8, (x1 - x0) * 0.08, (y1 - y0) * 0.08), w = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m, k = Math.min(52 / w, 52 / h, 2);
+        c.drawImage(r.cv, x0 - m, y0 - m, w, h, (56 - w * k) / 2, (56 - h * k) / 2, w * k, h * k);
+      });
+      const sync = () => { $$('.cfl', s).forEach(b => sub(b, rows.find(x => x.L.id === b.dataset.l))); $('#cfGo', s).disabled = !on.size; $('#cfGo', s).textContent = on.size ? `Continuer avec ${on.size} calque${on.size > 1 ? 's' : ''}` : 'Cochez au moins un calque'; };
+      sync();
+      s.onclick = async e => {
+        const b = e.target.closest('.cfl'); if (b && !b.disabled) { const id = b.dataset.l; on.has(id) ? on.delete(id) : on.add(id); $('.sw', b).classList.toggle('on', on.has(id)); return sync(); }
+        if (e.target.closest('#cfHide')) { hide = !hide; $('#cfHide .sw', s).classList.toggle('on', hide); return; }
+        if (e.target.closest('#cfGo') && on.size) { closeSheet(); await convert(P, fid, full.filter(r => on.has(r.L.id)), hide); }
+      };
+    });
+  };
+  async function convert(P, fid, list, hide) {
+    if (P.layers.length >= MAX_LAYERS) return toast(`Maximum ${MAX_LAYERS} calques dans l'animation : supprimez-en un d'abord`, 3500);
+    let n = 1; try { n = (await PA.DB.all('projects')).filter(p => p.type === 'rig').length + 1; } catch (e) { }
+    const def = list.length === 1 && !/^calque\s*\d*$/i.test(list[0].L.name) ? list[0].L.name : 'Personnage ' + n;
+    const name = await PA.promptBox('Nom du personnage', def, 'Nom'); if (name === null || name === undefined) return;
+    const prog = PA.progress('Création du personnage…');
+    let R;
+    try {
+      R = RG.project({ name: (name || '').trim().slice(0, 40) || 'Personnage ' + n, w: P.w, h: P.h, fps: P.fps || 12 });
+      const entries = [], names = [];
+      // du calque du bas vers celui du haut : l'ordre d'empilement est conservé
+      list.slice().reverse().forEach((r, z) => {
+        const [x0, y0, x1, y1] = r.box, p = 2, a = Math.max(0, x0 - p), b = Math.max(0, y0 - p), w = Math.min(P.w, x1 + p) - a, h = Math.min(P.h, y1 + p) - b;
+        const cv = PA.makeCanvas(w, h), c = cv.getContext('2d'); c.globalAlpha = r.L.opacity ?? 1; c.drawImage(r.cv, a, b, w, h, 0, 0, w, h);
+        const key = `${R.id}/~img/${PA.uid()}`, nm = RG.uniqueName((r.L.name || 'Dessin').slice(0, 24), names); names.push(nm);
+        const o = RG.img(nm, key, w, h, a + w / 2, b + h / 2); o.z = z + 1; R.objs.push(o);
+        entries.push([key, cv]);
+      });
+      const blobs = [];
+      for (const [key, cv] of entries) blobs.push([key, await PA.canvasToBlob(cv)]);
+      await PA.DB.putMany(blobs);
+      R.active = R.objs[R.objs.length - 1].id;
+      R.guide = { v: 1, step: 'joints', mode: null, joints: [], skip: [], links: {}, arm: null, n: 0, imgK: 1, returnTo: P.id, src: { layers: list.map(r => r.L.id), frame: fid, hide } };
+      await PA.DB.put('projects', R);
+    } catch (e) { console.error(e); prog.close(); return toast('Transformation impossible'); }
+    prog.close();
+    await E.close();
+    try { await PA.Rig.open(R); await PA.Rig.saveNow(true); } catch (e) { console.error(e); toast('Ouverture de l\'atelier impossible'); PA.App.home(); }
+  }
   /* Les images copiées ne sont supprimées que si plus aucun calque ne les utilise */
   C.removed = async (P, L) => {
     if (!isChar(L)) return; RT.delete(P.id + '|' + L.id); vcache.delete(L.id);
