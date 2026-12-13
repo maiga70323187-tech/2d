@@ -512,34 +512,57 @@
     const P = S.P, objs = (objIds || []).map(id => S.byId(id)).filter(Boolean); const list = objs.length ? objs : targetsOf(P);
     if (!list.length) return toast('Aucun dessin à rigger : importez d\'abord un SVG ou une image');
     S.stop(); S.mode = 'object'; S.bsel.clear();
-    AR = S.AR = { st, objs: list.map(o => o.id), defs: [], pts: {}, act: null, sym: !!TPL[st.key].sym, names: innerWidth > 760, tab: 'pts', hl: null, links: {}, fold: false, axis: 0 };
-    const keep = st.saved || null; delete st.saved;
-    regen(keep);
+    AR = S.AR = { st, objs: list.map(o => o.id), defs: [], pts: {}, est: {}, act: null, names: innerWidth > 760, tab: 'pts', hl: null, links: {}, fold: false, axis: 0 };
+    const keep = st.saved || null, okSet = st.savedOk ? new Set(st.savedOk) : null; delete st.saved; delete st.savedOk;
+    regen(keep, okSet);
     $('#rig').classList.add('ar'); ensurePanel();
     ui(); requestAnimationFrame(fitView);
   }
-  function regen(keep) {
+  /* Chaque point est indépendant : seuls les points que l'utilisateur n'a pas encore placés reçoivent l'estimation automatique.
+     keep : positions enregistrées (retour aux points) ; okSet : clés réellement placées à la main (sinon toutes). */
+  function regen(keep, okSet) {
     const st = AR.st, objs = AR.objs.map(id => S.byId(id)).filter(Boolean), g = guess(st, objs);
-    AR.defs = pointDefs(st.key, st); AR.bb = g.bb; AR.axis = g.cx;
+    AR.defs = pointDefs(st.key, st); AR.bb = g.bb; AR.axis = g.cx; AR.est = {};
     const old = AR.pts; AR.pts = {};
-    for (const d of AR.defs) { const k = keep && keep[d.k], o = old[d.k]; AR.pts[d.k] = k ? { x: k[0], y: k[1], ok: true } : o && o.ok ? o : { x: g.pos[d.k][0], y: g.pos[d.k][1], ok: false }; }
+    for (const d of AR.defs) {
+      const k = keep && keep[d.k], o = old[d.k], e = g.pos[d.k]; AR.est[d.k] = [e[0], e[1]];
+      AR.pts[d.k] = k ? { x: k[0], y: k[1], ok: !okSet || okSet.has(d.k) } : o && o.ok ? o : { x: e[0], y: e[1], ok: false };
+    }
     AR.parts = partsOf(objs, RG.evaluate(S.P, S.P.frame, { rest: new Set(S.P.objs.map(o => o.id)) }));
     if (!AR.defs.some(d => d.k === AR.act)) AR.act = (AR.defs.find(d => !AR.pts[d.k].ok) || AR.defs[0] || {}).k || null;
   }
   const posMap = () => Object.fromEntries(Object.entries(AR.pts).map(([k, v]) => [k, [v.x, v.y]]));
   const axisX = () => { const cs = AR.defs.filter(d => !d.side && !d.part && AR.pts[d.k]); return cs.length && TPL[AR.st.key].sym ? cs.reduce((s, d) => s + AR.pts[d.k].x, 0) / cs.length : AR.axis; };
   const twin = k => (k.endsWith('.G') ? k.slice(0, -2) + '.D' : k.endsWith('.D') ? k.slice(0, -2) + '.G' : null);
-  function setPt(k, x, y, ok = true) {
-    const p = AR.pts[k]; if (!p) return; p.x = x; p.y = y; if (ok) { p.ok = true; p.mir = false; }
-    const t = twin(k); if (AR.sym && TPL[AR.st.key].sym && t && AR.pts[t]) { const q = AR.pts[t]; q.x = 2 * axisX() - x; q.y = y; if (!q.ok || q.mir) { q.ok = false; q.mir = true; } }
+  // Déplacer un point ne touche jamais aux autres (pas de symétrie automatique, pas de squelette relié pendant le placement)
+  function setPt(k, x, y, ok = true) { const p = AR.pts[k]; if (!p) return; p.x = x; p.y = y; if (ok) p.ok = true; }
+  const placed = d => !!(AR.pts[d.k] && AR.pts[d.k].ok);
+  const label = k => (AR.defs.find(d => d.k === k) || {}).label || k;
+  // Miroir ponctuel, à la demande : copie le point actif sur son symétrique (qui reste ensuite libre)
+  function mirror(k) {
+    const t = twin(k), p = AR.pts[k], q = t && AR.pts[t];
+    if (!q) return toast('Ce point n\'a pas de symétrique');
+    q.x = 2 * axisX() - p.x; q.y = p.y; q.ok = true; toast(`Copié en miroir sur « ${label(t)} » : ajustez-le si besoin`);
   }
-  const placed = d => AR.pts[d.k] && (AR.pts[d.k].ok || AR.pts[d.k].mir);
+  /* Ajustement à la validation : chaque point non placé suit le déplacement des points placés voisins
+     (interpolation pondérée par la distance, sans effet au-delà d'un quart de la hauteur du personnage). */
+  function adjust() {
+    const done = AR.defs.filter(placed), todo = AR.defs.filter(d => !placed(d)); if (!done.length || !todo.length) return 0;
+    const ys = AR.defs.map(d => AR.est[d.k][1]), H = Math.max(1, Math.max(...ys) - Math.min(...ys)), R = 0.25 * H, e2 = (0.02 * H) ** 2;
+    const dsp = done.map(d => { const e = AR.est[d.k], p = AR.pts[d.k]; return { e, dx: p.x - e[0], dy: p.y - e[1] }; });
+    for (const d of todo) {
+      const e = AR.est[d.k]; let sw = 1 / (R * R), sx = 0, sy = 0; // le terme 1/R² garde immobiles les points éloignés
+      for (const q of dsp) { const dd = Math.hypot(e[0] - q.e[0], e[1] - q.e[1]), f = Math.max(0, 1 - dd / R), w = f * f / (dd * dd + e2); sw += w; sx += w * q.dx; sy += w * q.dy; }
+      AR.pts[d.k].x = e[0] + sx / sw; AR.pts[d.k].y = e[1] + sy / sw;
+    }
+    return todo.length;
+  }
   function advance() { const i = AR.defs.findIndex(d => d.k === AR.act); for (let j = 1; j <= AR.defs.length; j++) { const d = AR.defs[(i + j) % AR.defs.length]; if (!placed(d)) { AR.act = d.k; return; } } }
   function fitView() {
     if (!AR) return; const cv = $('#rgView'), dpr = S.dpr(), pn = $('#arPanel'), xs = [], ys = [];
     for (const p of Object.values(AR.pts)) { xs.push(p.x); ys.push(p.y); } if (AR.bb) { xs.push(AR.bb[0], AR.bb[2]); ys.push(AR.bb[1], AR.bb[3]); }
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), mobile = innerWidth <= 760;
-    const pw = pn && !mobile ? (pn.offsetWidth + 16) * dpr : 0, ph = pn && mobile ? (pn.offsetHeight + 16) * dpr : 0, top = 30 * dpr;
+    const hn = $('#rgHint'), pw = pn && !mobile ? (pn.offsetWidth + 16) * dpr : 0, ph = pn && mobile ? (pn.offsetHeight + 16) * dpr : 0, top = ((hn && hn.offsetHeight) || 22) * dpr + 14 * dpr;
     const aw = cv.width - pw, ah = cv.height - ph - top, z = Math.min(aw / ((x1 - x0) || 1), ah / ((y1 - y0) || 1)) * 0.86;
     S.view = { z, x: (aw - (x1 + x0) * z) / 2, y: top + (ah - (y1 + y0) * z) / 2 }; S.redraw();
   }
@@ -547,28 +570,17 @@
   /* ======================= Vue : points, aperçu des os, pièces ======================= */
   function draw(c, V, EV, dpr) {
     if (!AR) return; c.setTransform(1, 0, 0, 1, 0, 0);
-    const pos = posMap(), { A } = dryRun(AR.st, pos), P = q => ap(V, q[0], q[1]);
-    // aperçu du squelette
-    for (const b of A.bones) {
-      const h = P(b.head), t = P(b.tail), ctl = b.deform === false;
-      if (ctl && !/^(racine|corps|centre)$/.test(b.name)) continue;
-      c.strokeStyle = ctl ? 'rgba(255,214,102,.55)' : 'rgba(255,255,255,.85)'; c.lineWidth = (ctl ? 1.2 : 2.2) * dpr; c.setLineDash(ctl ? [4 * dpr, 3 * dpr] : []);
-      c.beginPath(); c.moveTo(h[0], h[1]); c.lineTo(t[0], t[1]); c.stroke();
-      if (!ctl) { c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 0.8 * dpr; c.stroke(); }
-    }
-    c.setLineDash([]);
+    const P = q => ap(V, q[0], q[1]);
+    // Pas de squelette ni de lignes entre les points pendant le placement : les os sont calculés à la validation.
     // pièce surlignée (onglet Pièces)
     if (AR.hl) { const pt = AR.parts.find(q => q.id === AR.hl); if (pt) { const a = P([pt.bb[0], pt.bb[1]]), b = P([pt.bb[2], pt.bb[3]]); c.setLineDash([5 * dpr, 4 * dpr]); c.strokeStyle = '#ff5277'; c.lineWidth = 2 * dpr; c.strokeRect(a[0] - 3, a[1] - 3, b[0] - a[0] + 6, b[1] - a[1] + 6); c.setLineDash([]); } }
-    // axe de symétrie
-    if (AR.sym && TPL[AR.st.key].sym) { const ax = axisX(), a = P([ax, AR.bb[1] - 20]), b = P([ax, AR.bb[3] + 20]); c.setLineDash([2 * dpr, 5 * dpr]); c.strokeStyle = 'rgba(245,211,58,.35)'; c.lineWidth = dpr; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); }
-    // points
+    // points : plein = placé par vous ; contour pointillé = position estimée, à vérifier
     c.font = `600 ${10.5 * dpr}px Poppins,sans-serif`; c.textBaseline = 'middle';
     for (const d of AR.defs) {
       const q = AR.pts[d.k], p = P([q.x, q.y]), on = d.k === AR.act, r = (on ? 8 : 6) * dpr;
       if (on) { c.strokeStyle = d.col; c.lineWidth = 2 * dpr; c.beginPath(); c.arc(p[0], p[1], r + 5 * dpr, 0, 7); c.stroke(); }
-      c.globalAlpha = q.ok || q.mir ? 1 : 0.7; c.fillStyle = q.ok ? d.col : 'rgba(20,20,24,.85)'; c.strokeStyle = q.ok ? '#111' : d.col; c.lineWidth = 2 * dpr;
-      c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill(); c.stroke();
-      if (q.mir && !q.ok) { c.fillStyle = d.col; c.beginPath(); c.arc(p[0], p[1], r * 0.45, 0, 7); c.fill(); }
+      c.globalAlpha = q.ok ? 1 : 0.75; c.fillStyle = q.ok ? d.col : 'rgba(20,20,24,.6)'; c.strokeStyle = q.ok ? '#111' : d.col; c.lineWidth = 2 * dpr;
+      c.setLineDash(q.ok ? [] : [3 * dpr, 2.5 * dpr]); c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill(); c.stroke(); c.setLineDash([]);
       c.globalAlpha = 1;
       if (AR.names || on) {
         const txt = d.label, w = c.measureText(txt).width, tx = p[0] + r + 6 * dpr, ty = p[1];
@@ -580,9 +592,10 @@
   /* ======================= Saisie dans la vue ======================= */
   function op(p) {
     if (!AR) return null; const dpr = S.dpr(), V = S.VM(); let hit = null, bd = 18 * dpr;
-    for (const d of AR.defs) { const q = AR.pts[d.k], s = ap(V, q.x, q.y), dd = Math.hypot(s[0] - p[0], s[1] - p[1]); if (dd < bd) { bd = dd; hit = d.k; } }
+    // les points estimés (non placés) n'attrapent le doigt que de très près : on peut poser le point actif juste à côté
+    for (const d of AR.defs) { const q = AR.pts[d.k], s = ap(V, q.x, q.y), dd = Math.hypot(s[0] - p[0], s[1] - p[1]), lim = q.ok || d.k === AR.act ? bd : Math.min(bd, 9 * dpr); if (dd < lim) { bd = dd; hit = d.k; } }
     const sc = S.toScene(p[0], p[1]);
-    if (!hit) { // toucher le dessin : place le point actif à cet endroit (glisser pour affiner), puis passe au suivant
+    if (!hit || (hit === AR.act && !AR.pts[hit].ok)) { // toucher le dessin (ou le point actif non placé) : place le point actif à cet endroit (glisser pour affiner), puis passe au suivant
       if (!AR.act) return null; const k = AR.act; setPt(k, sc[0], sc[1]); S.redraw();
       return { move: pp => { const s = S.toScene(pp[0], pp[1]); setPt(k, s[0], s[1]); }, up: () => { if (AR && AR.act === k) advance(); panel(); hint(true); S.redraw(); } };
     }
@@ -590,9 +603,10 @@
     return { move: pp => { const s = S.toScene(pp[0], pp[1]); setPt(hit, s[0] + off[0], s[1] + off[1]); moved = true; }, up: () => { if (moved) { AR.pts[hit].ok = true; panel(); } hint(); } };
   }
   function hint(justPlaced) {
-    if (!AR) return; const d = AR.defs.find(x => x.k === AR.act), n = AR.defs.filter(placed).length, sym = TPL[AR.st.key].sym;
+    if (!AR) return; const d = AR.defs.find(x => x.k === AR.act), n = AR.defs.filter(placed).length, N = AR.defs.length, sym = TPL[AR.st.key].sym;
     const txt = AR.tab === 'parts' ? 'Choisissez pour chaque pièce la partie du corps qu\'elle suit. Touchez une pièce dans la liste pour la repérer.'
-      : d ? `${justPlaced ? '✓ Placé. ' : ''}Touchez votre personnage à l'endroit : « ${d.label} »${sym && d.side ? ` (${d.side === 'G' ? 'à droite' : 'à gauche'} à l'écran)` : ''}. Glissez un point pour l'ajuster. ${n}/${AR.defs.length} placés.` : '';
+      : n === N ? `✓ Les ${N} points sont placés. Vérifiez-les, puis touchez « Valider » : l'outil construit le squelette d'après vos points.`
+      : d ? `${justPlaced ? '✓ ' : ''}Touchez l'endroit « ${d.label} »${sym && d.side ? ` (${d.side === 'G' ? 'à droite' : 'à gauche'} à l'écran)` : ''} · glissez un point pour l'ajuster · ${n}/${N} placés` : '';
     $('#rgHint').textContent = txt;
   }
 
@@ -608,6 +622,7 @@
       const a = b.dataset.a;
       if (a === 'prev' || a === 'next') { const i = AR.defs.findIndex(d => d.k === AR.act), n = AR.defs.length; AR.act = AR.defs[(i + (a === 'next' ? 1 : n - 1)) % n].k; panel(); hint(); S.redraw(); }
       if (a === 'fold') { AR.fold = !AR.fold; panel(); requestAnimationFrame(fitView); }
+      if (a === 'keep' || a === 'mirror' || a === 'unset' || a === 'reset') click(a);
       if (a === 'more' || a === 'less') { AR.st.n = clamp(AR.st.n + (a === 'more' ? 1 : -1), 2, 12); for (const k of Object.keys(AR.pts)) if (/^p\d+$/.test(k)) AR.pts[k].ok = false; regen(); panel(); hint(); S.redraw(); }
     });
     pn.addEventListener('change', e => {
@@ -626,9 +641,14 @@
     h += '<div class="arbody">';
     if (AR.tab === 'pts') {
       h += `<div class="arref">${mannequin(st.key, st, AR.act, innerWidth <= 760 ? 96 : 150)}</div>`;
-      if (d) h += `<div class="aract"><button class="ib" data-a="prev" aria-label="Point précédent">${icon('left')}</button><span><b style="color:${d.col}">${esc(d.label)}</b><small>${placed(d) ? 'placé · glissez pour ajuster' : 'touchez votre personnage à cet endroit'}</small></span><button class="ib" data-a="next" aria-label="Point suivant">${icon('right')}</button></div>`;
+      if (d) {
+        h += `<div class="aract"><button class="ib" data-a="prev" aria-label="Point précédent">${icon('left')}</button><span><b style="color:${d.col}">${esc(d.label)}</b><small>${placed(d) ? 'placé · glissez pour ajuster' : 'position estimée · touchez votre personnage au bon endroit'}</small></span><button class="ib" data-a="next" aria-label="Point suivant">${icon('right')}</button></div>`;
+        const tw = t.sym && twin(d.k) && AR.pts[twin(d.k)];
+        h += `<div class="arbtns">${placed(d) ? '' : `<button data-a="keep">${icon('check')}<span>Garder ici</span></button>`}${tw ? `<button data-a="mirror">${icon('mirror')}<span>Copier en miroir</span></button>` : ''}${placed(d) ? `<button data-a="unset">${icon('undo')}<span>Retirer</span></button>` : ''}</div>`;
+      }
       h += `<div class="arlist">${AR.defs.map(x => `<button class="arpt ${placed(x) ? 'ok' : ''} ${x.k === AR.act ? 'act' : ''}" data-k="${x.k}" style="color:${x.col}"><i></i><span style="color:#d7d7de">${esc(x.label)}</span></button>`).join('')}</div>`;
       if (t.chain) h += `<div class="arsec">Nombre de points</div><div class="arnum"><button class="ib" data-a="less" aria-label="Moins">${icon('minus')}</button><b>${st.n}</b><button class="ib" data-a="more" aria-label="Plus">${icon('plus')}</button></div>`;
+      h += `<button class="arreset" data-a="reset">${icon('redo')}<span>Tout réinitialiser</span></button>`;
       if (Object.keys(t.parts).length) h += `<div class="arsec">Parties du modèle (ajouter / enlever)</div>` + Object.entries(t.parts).map(([k, [l]]) => `<label class="archk"><input type="checkbox" data-part="${k}" ${st.parts[k] ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('');
       h += `<div class="arsec">Options du rig</div>` + Object.entries(t.opts).map(([k, [l]]) => `<label class="archk"><input type="checkbox" data-opt="${k}" ${st.opts[k] ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('');
     } else {
@@ -641,18 +661,35 @@
   }
   function tools() {
     const t = TPL[AR.st.key], b = (a, ic, l, on) => `<button class="rtb ${on ? 'on' : ''}" data-a="${a}">${icon(ic)}<span>${l}</span></button>`;
-    $('#rgTools').innerHTML = b('auto', 'sparkle', 'Placement auto') + (t.sym ? b('sym', 'mirror', 'Symétrie', AR.sym) : '') + b('names', 'font', 'Noms', AR.names) + b('fit', 'ratio', 'Cadrer') + '<i class="rsep"></i>' + b('cancel', 'close', 'Annuler') + `<button class="rtb ardone" data-a="done">${icon('check')}<span>Terminer</span></button>`;
+    $('#rgTools').innerHTML = b('auto', 'sparkle', 'Placement auto') + (t.sym ? b('mirror', 'mirror', 'Miroir') : '') + b('names', 'font', 'Noms', AR.names) + b('fit', 'ratio', 'Cadrer') + '<i class="rsep"></i>' + b('cancel', 'close', 'Annuler') + `<button class="rtb ardone" data-a="done">${icon('check')}<span>Valider</span></button>`;
     $('#rgOpt').hidden = true;
   }
   function ui() { if (!AR.objs.some(id => S.byId(id))) { stop(); return S.ui(); } $('#rgModeName').textContent = 'Rig automatique'; $('#rgTitle').textContent = S.P.name; tools(); panel(); hint(); S.drawTL(); S.redraw(); }
   function click(a) {
     if (!AR) return;
-    if (a === 'auto') { for (const p of Object.values(AR.pts)) { p.ok = false; p.mir = false; } regen(); AR.act = AR.defs[0] && AR.defs[0].k; panel(); hint(); S.redraw(); toast('Points replacés automatiquement : vérifiez-les un par un'); }
-    else if (a === 'sym') { AR.sym = !AR.sym; tools(); S.redraw(); toast(AR.sym ? 'Symétrie activée : le côté opposé suit' : 'Symétrie désactivée'); }
+    const refresh = () => { panel(); hint(); S.redraw(); };
+    if (a === 'auto') { const n = AR.defs.filter(placed).length; regen(); refresh(); toast(n ? `Points non placés ré-estimés · vos ${n} point(s) placé(s) ne bougent pas` : 'Points estimés automatiquement : vérifiez-les un par un'); }
+    else if (a === 'mirror') { if (AR.act) { mirror(AR.act); refresh(); } }
+    else if (a === 'keep') { if (AR.act) { AR.pts[AR.act].ok = true; advance(); refresh(); } }
+    else if (a === 'unset') { const k = AR.act, e = k && AR.est[k]; if (e) { Object.assign(AR.pts[k], { x: e[0], y: e[1], ok: false }); refresh(); } }
+    else if (a === 'reset') PA.confirmBox('Tout réinitialiser ?', 'Tous les points reviennent à leur position estimée. Les points que vous avez placés seront perdus.', 'Réinitialiser').then(ok => { if (!ok || !AR) return; for (const p of Object.values(AR.pts)) p.ok = false; regen(); AR.act = AR.defs[0] && AR.defs[0].k; refresh(); });
     else if (a === 'names') { AR.names = !AR.names; tools(); S.redraw(); }
     else if (a === 'fit') fitView();
     else if (a === 'cancel') cancel();
-    else if (a === 'done') finish();
+    else if (a === 'done') validate();
+  }
+  /* Valider : si des points n'ont pas été placés à la main, on le signale avant de construire */
+  function validate() {
+    if (!AR) return; const todo = AR.defs.filter(d => !placed(d));
+    if (!todo.length) return finish();
+    const names = todo.slice(0, 8).map(d => esc(d.label)).join(', ') + (todo.length > 8 ? '…' : '');
+    openSheet(`<h3>${todo.length} point(s) non placé(s)</h3><p class="pnote">Vous n'avez pas encore placé : ${names}.<br>Si vous validez maintenant, ces points seront ajustés automatiquement d'après ceux que vous avez placés.</p>
+      <button class="mi" data-x="place">${icon('target')}<span>Les placer maintenant</span></button>
+      <button class="mi" data-x="go">${icon('check')}<span>Valider quand même</span></button>`, s => (s.onclick = e => {
+      const b = e.target.closest('[data-x]'); if (!b) return; closeSheet(); if (!AR) return;
+      if (b.dataset.x === 'go') return finish();
+      AR.act = todo[0].k; AR.tab = 'pts'; panel(); hint(); S.redraw();
+    }));
   }
   function stop() { AR = S.AR = null; $('#rig').classList.remove('ar'); const pn = $('#arPanel'); if (pn) pn.remove(); }
   function cancel() { if (!AR) return; stop(); S.mode = 'object'; S.ui(); S.fit(); toast('Rig automatique annulé'); }
@@ -716,6 +753,7 @@
   }
   function finish() {
     if (!AR) return; const P = S.P, st = AR.st, objs = AR.objs.map(id => S.byId(id)).filter(Boolean); if (!objs.length) { stop(); return toast('Les dessins ont disparu'); }
+    const done = AR.defs.filter(placed).map(d => d.k); adjust();
     const pos = posMap(), H = heightOf(pos), tag = (P.autorig && P.autorig.tag) || uid(); let res = null;
     const saveSt = JSON.parse(JSON.stringify({ key: st.key, n: st.n, parts: st.parts, opts: st.opts })), links = { ...AR.links };
     try {
@@ -725,12 +763,12 @@
         const c = context(st, pos, H, P, A, tag); BUILD[st.key](c);
         const b = bind(c, objs); if (c.lip) P.lip = c.lip;
         const acts = makeAnims(c);
-        P.autorig = { tag, arm: A.id, ...saveSt, pts: Object.fromEntries(Object.entries(pos).map(([k, v]) => [k, P2(v)])), links, objs: objs.map(o => o.id) };
+        P.autorig = { tag, arm: A.id, ...saveSt, pts: Object.fromEntries(Object.entries(pos).map(([k, v]) => [k, P2(v)])), done, links, objs: objs.map(o => o.id) };
         P.active = A.id; A.ab = null;
         res = { A, c, b, acts };
       }, { panel: false });
     } catch (e) { console.error(e); toast('Construction impossible : ' + (e.message || e)); return; }
-    last = { st: saveSt, objs: objs.map(o => o.id), pts: pos };
+    last = { st: saveSt, objs: objs.map(o => o.id), pts: pos, done };
     stop(); S.mode = 'pose'; S.ab = null; S.bsel.clear(); S.ui(); S.fit();
     resultSheet(res);
   }
@@ -750,7 +788,7 @@
     S.commit(() => { P.act = a.id; P.start = 1; P.end = Math.max(2, a.len || P.end); for (const o of P.objs) if (o.kind === 'arm') for (const k in o.pose) o.pose[k] = RG.rest0(); RG.applyAction(P, 1); }, { panel: false });
     S.setFrame(1); S.play(); toast('Animation : ' + a.name + ' (modifiable dans la timeline)');
   }
-  function restartLast() { if (!last) return; const st = { ...JSON.parse(JSON.stringify(last.st)), saved: last.pts }; start(st, last.objs); }
+  function restartLast() { if (!last) return; const st = { ...JSON.parse(JSON.stringify(last.st)), saved: last.pts, savedOk: last.done }; start(st, last.objs); }
 
   /* ======================= Animations prêtes ======================= */
   function makeAnims(c) {
@@ -776,7 +814,9 @@
   }
   const ANIM = {
     humain(c) {
-      const { B, H } = c, leg = bl(c, 'cuisse.G') + bl(c, 'jambe.G'), arm = bl(c, 'bras.G') + bl(c, 'avant_bras.G'), out = [], ik = !!B['ik_pied.G'];
+      // amplitudes tirées des longueurs réelles de chaque côté (morphologies asymétriques : on prend le côté le plus court)
+      const side = (a, b2, sd) => bl(c, a + sd) + bl(c, b2 + sd), m2 = (x, y) => Math.min(x || y, y || x);
+      const { B, H } = c, leg = m2(side('cuisse.', 'jambe.', 'G'), side('cuisse.', 'jambe.', 'D')), arm = m2(side('bras.', 'avant_bras.', 'G'), side('bras.', 'avant_bras.', 'D')), armD = side('bras.', 'avant_bras.', 'D') || arm, out = [], ik = !!B['ik_pied.G'];
       out.push(['Repos (respiration)', sec(c, 2), (k, n) => {
         keys(k, 'poitrine', 'sx', n, [[0, 1], [0.5, 1.03], [1, 1]]); keys(k, 'tete', 'r', n, [[0, 0], [0.5, 0.025], [1, 0]]);
         if (ik) keys(k, 'corps', 'ly', n, [[0, 0], [0.5, -leg * 0.012], [1, 0]]);
@@ -789,7 +829,7 @@
         keys(k, 'corps', 'ly', n, [[0, -bob], [0.25, 0], [0.5, -bob], [0.75, 0], [1, -bob]]); keys(k, 'corps', 'r', n, [[0, 0], [0.25, -0.035], [0.5, 0], [0.75, 0.035], [1, 0]]); keys(k, 'tete', 'r', n, [[0, 0], [0.25, 0.03], [0.5, 0], [0.75, -0.03], [1, 0]]);
       }]);
       if (B['ik_main.D']) out.push(['Coucou (salut)', sec(c, 2), (k, n) => {
-        const w = B['ik_main.D'].head, e = B['bras.D'].head, tg = [e[0] - arm * 0.32, e[1] - arm * 0.78], dx = tg[0] - w[0], dy = -(tg[1] - w[1]), sw = arm * 0.13;
+        const w = B['ik_main.D'].head, e = B['bras.D'].head, tg = [e[0] - armD * 0.32, e[1] - armD * 0.78], dx = tg[0] - w[0], dy = -(tg[1] - w[1]), sw = armD * 0.13;
         keys(k, 'ik_main.D', 'lx', n, [[0, 0], [0.2, dx], [0.3, dx - sw], [0.4, dx + sw], [0.5, dx - sw], [0.6, dx + sw], [0.7, dx - sw], [0.8, dx], [1, 0]]);
         keys(k, 'ik_main.D', 'ly', n, [[0, 0], [0.2, dy], [0.8, dy], [1, 0]]);
         keys(k, 'main.D', 'r', n, [[0, 0], [0.2, 0], [0.3, 0.3], [0.4, -0.3], [0.5, 0.3], [0.6, -0.3], [0.7, 0.3], [0.8, 0], [1, 0]]);
@@ -855,6 +895,18 @@
     openSheet(`<h3>Animations prêtes</h3><p class="pnote">Chaque animation est une action modifiable : clés dans la timeline, interpolation, contrôles.</p>${list.map(a => `<button class="mi" data-act="${a.id}">${icon(a.id === P.act ? 'check' : 'play')}<span>${esc(a.name)}<br><small style="color:var(--mute);font-weight:400">${a.len || '?'} images</small></span></button>`).join('')}`, s => (s.onclick = e => { const b = e.target.closest('[data-act]'); if (b) { closeSheet(); playAction(b.dataset.act); } }));
   };
 
+  /* Retirer le rig automatique en gardant le dessin (annulable) */
+  S.removeAutoRig = async () => {
+    const P = S.P, R = P && P.autorig; if (!R) return;
+    if (!await PA.confirmBox('Retirer le rig automatique ?', 'Le squelette, les contrôles, les pilotes et les animations prêtes seront supprimés. Le dessin est conservé (annulable avec ↶).', 'Retirer')) return;
+    S.commit(() => {
+      clearOld(P);
+      for (const id of R.objs || []) { const o = S.byId(id); if (!o) continue; o.groups = []; for (const set of RG.pointSets(o)) for (const k of Object.keys(set.wg)) delete set.wg[k]; }
+      delete P.autorig; P.active = (R.objs || []).find(id => S.byId(id)) || null; S.mode = 'object'; S.ab = null; S.bsel.clear();
+    }, { panel: false });
+    S.ui(); S.fit(); toast('Rig automatique retiré : le dessin est conservé');
+  };
+
   /* ======================= Assistant : type, parties, dessin ======================= */
   S.autoRig = () => {
     const P = S.P; if (!P) return;
@@ -864,7 +916,7 @@
         <button class="mi" data-x="new">${icon('sparkle')}<span>Nouveau rig automatique<br><small style="color:var(--mute);font-weight:400">Autre type ou autre dessin (remplace le rig automatique actuel)</small></span></button>`, s => (s.onclick = e => {
         const b = e.target.closest('[data-x]'); if (!b) return; closeSheet();
         if (b.dataset.x === 'new') return wizard();
-        const R = P.autorig, st = { key: R.key, n: R.n || 5, parts: { ...R.parts }, opts: { ...R.opts }, saved: R.pts }; AR = null; start(st, R.objs); AR.links = { ...(R.links || {}) }; panel();
+        const R = P.autorig, st = { key: R.key, n: R.n || 5, parts: { ...R.parts }, opts: { ...R.opts }, saved: R.pts, savedOk: R.done }; AR = null; start(st, R.objs); AR.links = { ...(R.links || {}) }; panel();
       }));
     }
     wizard();
@@ -872,7 +924,7 @@
   function wizard() {
     const P = S.P, have = targetsOf(P), w = { key: 'humain', src: have.length ? 'scene' : 'svg' }; let st = defaultState(w.key);
     PA.openFull(`<div class="form arwiz"><div class="formtop"><button class="ib" id="awClose" aria-label="Fermer">${icon('close')}</button><span>Rig automatique</span></div>
-      <p class="pnote">1. Choisissez le type de personnage ou d'objet. 2. Importez votre dessin (SVG conseillé, idéalement un calque par partie du corps). 3. Des points de rig sont posés sur votre dessin : reliez chacun à la bonne partie du corps. 4. « Terminer » : squelette, contrôles, poids et animations prêtes sont créés. Tout reste modifiable.</p>
+      <p class="pnote">1. Choisissez le type de personnage ou d'objet. 2. Importez votre dessin (SVG conseillé, idéalement un calque par partie du corps). 3. Placez chaque point de rig au bon endroit sur votre dessin, en vous aidant du personnage de référence. Les points sont indépendants : aucun ne déplace les autres, quelle que soit la morphologie. 4. « Valider » : l'outil ajuste le squelette, les contrôles, les poids et les animations prêtes d'après vos points. Tout reste modifiable.</p>
       <div class="lab">Type</div><div class="awtypes" id="awT"></div>
       <div class="lab">Parties et options</div><div id="awO"></div>
       <div class="lab">Dessin à rigger</div><div class="awsrc" id="awS"></div>

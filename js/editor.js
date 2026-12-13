@@ -749,12 +749,17 @@
   };
 
   /* ======================= Sauvegarde ======================= */
-  let saving = false, saveAgain = false;
+
   E.saveSoon = PA.debounce(() => E.saveNow(), 1200);
+  // Une sauvegarde à la fois : un appel pendant une sauvegarde attend qu'elle finisse puis enregistre à nouveau
+  // (fermer l'éditeur pendant une sauvegarde ne perd plus la dernière modification).
+  let saveP = null;
   E.saveNow = async () => {
+    while (saveP) await saveP;
     if (!E.proj) return;
-    if (saving) { saveAgain = true; return; }
-    saving = true;
+    saveP = doSave(); try { await saveP; } finally { saveP = null; }
+  };
+  async function doSave() {
     try {
       const P = E.proj, entries = [];
       for (const [k, c] of E.cells) {
@@ -769,8 +774,7 @@
       P.updated = Date.now(); P.thumb = await makeThumb();
       await PA.DB.put('projects', metaOf(P));
     } catch (e) { console.error(e); toast('Échec de la sauvegarde'); }
-    saving = false; if (saveAgain) { saveAgain = false; E.saveNow(); }
-  };
+  }
   function metaOf(P) { const m = { ...P }; return JSON.parse(JSON.stringify(m)); }
   async function makeThumb() {
     const P = E.proj, h = 150, w = Math.round(h * P.w / P.h), cv = makeCanvas(w, h), c = cv.getContext('2d');

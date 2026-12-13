@@ -823,7 +823,17 @@
   $('#mgExport').onclick = exportSheet; $('#mgRatio').onclick = ratioSheet;
   $('#mgRec').onclick = () => rec && rec.stop();
   $('#mgEmptyBtn').onclick = () => mediaSheet('main');
-  $('#mgName').onclick = async () => { const n = await PA.promptBox('Nom du montage', M.name); if (n) { M.name = n.slice(0, 40); $('#mgName').textContent = M.name; saveSoon(); } };
+  // Toucher le nom du montage : renommer ou supprimer
+  $('#mgName').onclick = () => {
+    if (!M) return; stop();
+    PA.openSheet(`<h3 class="pmh">${esc(M.name)}<small>Montage vidéo</small></h3>
+      <button class="mi" data-a="ren">${icon('font')}<span>Renommer le montage</span></button>
+      <button class="mi" data-a="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer le montage</span></button>`, s => (s.onclick = async e => {
+      const b = e.target.closest('[data-a]'); if (!b || !M) return; PA.closeSheet(); const m = M;
+      if (b.dataset.a === 'ren') return PA.App.renameProject(m, async p => { $('#mgName').textContent = p.name; await save(); });
+      PA.App.deleteProject(m, close);
+    }));
+  };
   $('#mgZoomIn').onclick = () => { pps = clamp(pps * 1.5, 8, 600); drawAll(); };
   $('#mgZoomOut').onclick = () => { pps = clamp(pps / 1.5, 8, 600); drawAll(); };
   window.addEventListener('keydown', e => {

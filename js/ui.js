@@ -168,6 +168,8 @@
       <button class="mi" data-m="draw">${icon('settings')}<span>Réglages de dessin</span></button>
       <button class="mi" data-m="help">${icon('help')}<span>Gestes et raccourcis</span></button>
       <button class="mi" data-m="mont">${icon('montage')}<span>Monter cette animation</span><small>texte, musique…</small></button>
+      <button class="mi" data-m="ren">${icon('font')}<span>Renommer l'animation</span><small>${esc(P.name)}</small></button>
+      <button class="mi" data-m="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer l'animation</span></button>
       <button class="cta" data-m="film" style="margin-top:10px">Créer le film</button>`, s => {
       s.onclick = async e => {
         const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m;
@@ -176,7 +178,9 @@
         closeSheet();
         ({
           settings: settingsSheet, viewer: viewer, onionEdit: onionSheet, gridEdit: gridSheet, image: () => PA.Tools.addImage(), photo: () => PA.Tools.addImage(true),
-          video: () => PA.Tools.addVideo(), audio: () => PA.Timeline.open(), png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open(), mont: () => PA.AnimLink.toMontage(E.proj.id)
+          video: () => PA.Tools.addVideo(), audio: () => PA.Timeline.open(), png: exportPNG, draw: drawSheet, help: helpSheet, film: () => PA.Export.open(), mont: () => PA.AnimLink.toMontage(E.proj.id),
+          ren: () => PA.App.renameProject(E.proj, async () => { E.dirtyMeta = true; await E.saveNow(); }),
+          del: () => PA.App.deleteProject(E.proj, async () => { await E.close(); PA.App.home(); })
         })[m]();
       };
     });

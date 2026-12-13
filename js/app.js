@@ -29,7 +29,7 @@
       ps.sort((a, b) => (b.updated || 0) - (a.updated || 0));
       if (query) ps = ps.filter(p => (p.name || '').toLowerCase().includes(query));
       $('#projGrid').innerHTML = ps.length ? ps.map(p => `<div class="card" data-p="${esc(p.id)}"><button class="thumb" data-open aria-label="Ouvrir ${esc(p.name)}" style="aspect-ratio:${p.w}/${p.h}">${p.thumb ? `<img src="${p.thumb}" alt="">` : ''}
-          <span class="tags">${p.type === 'montage' ? `<i class="mcard-tag">${esc(p.ratio)}</i><i>${PA.fmtDur(Math.round((p.dur || 0) * 10), 10)}</i>` : p.type === 'rig' ? `<i class="mcard-tag rcard-tag">Rig</i><i>${PA.fmtDur(Math.max(1, (p.end || 1) - (p.start || 1) + 1), p.fps)}</i><i>${p.fps} i/s</i>` : `<i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i>`}</span></button><span class="more" data-menu role="button" aria-label="Options">${icon('more')}</span><div class="nm">${esc(p.name)}</div></div>`).join('')
+          <span class="tags">${p.type === 'montage' ? `<i class="mcard-tag">${esc(p.ratio)}</i><i>${PA.fmtDur(Math.round((p.dur || 0) * 10), 10)}</i>` : p.type === 'rig' ? `<i class="mcard-tag rcard-tag">Rig</i><i>${PA.fmtDur(Math.max(1, (p.end || 1) - (p.start || 1) + 1), p.fps)}</i><i>${p.fps} i/s</i>` : `<i>${PA.fmtDur(p.frames.length, p.fps)}</i><i>${p.fps} i/s</i>`}</span></button><div class="cfoot"><div class="nm">${esc(p.name)}</div><button class="more" data-menu aria-label="Options : renommer, supprimer…">${icon('more')}</button></div></div>`).join('')
         : tab === 'rigs' && !query ? `<div class="empty"><b>Aucun rig pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> pour ouvrir le personnage d'exemple (visage, paupières, bouche, IK…) ou construire votre propre squelette, comme dans Grease Pencil.</div>` : filt === 'montage' && !query ? `<div class="empty"><b>Aucun montage pour l'instant</b>Touchez <b style="display:inline;color:var(--acc)">+</b> puis « Montage vidéo », ou dans une animation ⋮ → « Monter cette animation » : texte, musique, voix off, transitions, plusieurs scènes à la suite…</div>` : `<div class="empty"><b>${query ? 'Aucun projet trouvé' : 'Aucune animation pour l\'instant'}</b>${query ? '' : 'Touchez <b style="display:inline;color:var(--acc)">+</b> pour créer votre premier projet, ou ouvrez « Découvrir » pour un exemple.'}</div>`;
       $$('#projGrid .card').forEach(c => { c.style.position = 'relative'; });
     } else {
@@ -47,8 +47,37 @@
   $('#homeSearch').oninput = e => { query = e.target.value.trim().toLowerCase(); App.refresh(); };
   $('#projGrid').onclick = async e => {
     const card = e.target.closest('[data-p]'); if (!card) return; const id = card.dataset.p;
+    if (lpDone) { lpDone = false; return; } // l'appui long a déjà ouvert le menu
     if (e.target.closest('[data-menu]')) return projectMenu(id);
     openProject(id);
+  };
+  /* Appui long (ou clic droit) sur une carte : menu Renommer / Supprimer… */
+  let lpT = 0, lpDone = false, lpXY = null;
+  $('#projGrid').addEventListener('pointerdown', e => {
+    const card = e.target.closest('[data-p]'); if (!card || e.button > 0) return; lpDone = false; lpXY = [e.clientX, e.clientY]; clearTimeout(lpT);
+    lpT = setTimeout(() => { lpDone = true; navigator.vibrate && navigator.vibrate(20); projectMenu(card.dataset.p); }, 550);
+  });
+  const lpCancel = () => clearTimeout(lpT);
+  $('#projGrid').addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) lpCancel(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('#projGrid').addEventListener(t, lpCancel));
+  // clic droit, ou appui long géré par le système (Android) : un seul menu, et le relâchement n'ouvre pas le projet
+  $('#projGrid').addEventListener('contextmenu', e => { const card = e.target.closest('[data-p]'); if (!card) return; e.preventDefault(); lpCancel(); if (lpDone) return; lpDone = true; projectMenu(card.dataset.p); });
+
+  /* Renommer / supprimer : communs à l'accueil et aux éditeurs (rig, image par image, montage) */
+  const KIND = p => p.type === 'rig' ? 'le rig' : p.type === 'montage' ? 'le montage' : 'l\'animation';
+  App.renameProject = async (p, onDone) => {
+    const n = await PA.promptBox('Renommer ' + KIND(p), p.name, 'Nouveau nom'); const v = (n || '').trim();
+    if (!v || v === p.name) return false; p.name = v.slice(0, 40);
+    if (onDone) await onDone(p); else { await PA.DB.put('projects', p); App.refresh(); }
+    toast('Renommé : ' + p.name); return true;
+  };
+  // closeFirst : ferme l'éditeur ouvert (avec sa sauvegarde) avant d'effacer les données
+  App.deleteProject = async (p, closeFirst) => {
+    const ok = await PA.confirmBox('Supprimer ' + KIND(p), `Supprimer définitivement « ${p.name} » ? Cette action est irréversible. Les films déjà créés sont conservés.`, 'Supprimer');
+    if (!ok) return false;
+    if (closeFirst) await closeFirst();
+    await PA.DB.delPrefix(p.id + '/'); await PA.DB.del('projects', p.id);
+    App.refresh(); toast((p.type === 'rig' ? 'Rig' : p.type === 'montage' ? 'Montage' : 'Projet') + ' supprimé'); return true;
   };
   $('#movieGrid').onclick = async e => { const c = e.target.closest('[data-m]'); if (!c) return; const m = await PA.DB.get('movies', c.dataset.m); if (m) PA.Export.showMovie(m); };
   $('#newProjBtn').onclick = () => tab === 'rigs' ? newRig() : filt === 'montage' ? PA.Montage.create() : filt === 'anim' ? newProject() : newSheet();
@@ -74,26 +103,28 @@
 
   async function projectMenu(id) {
     let p0 = null; try { p0 = await PA.DB.get('projects', id); } catch (e) { }
-    openSheet(`<button class="mi" data-a="open">${icon('edit')}<span>Ouvrir</span></button>
+    if (!p0) return toast('Projet introuvable');
+    openSheet(`<h3 class="pmh">${esc(p0.name)}<small>${p0.type === 'rig' ? 'Rig 2D' : p0.type === 'montage' ? 'Montage vidéo' : 'Animation image par image'}</small></h3>
+      <button class="mi" data-a="open">${icon('edit')}<span>Ouvrir</span></button>
       ${p0 && p0.type !== 'montage' ? `<button class="mi" data-a="mont">${icon('montage')}<span>Monter cette animation</span><small>texte, musique…</small></button>` : ''}
       <button class="mi" data-a="ren">${icon('font')}<span>Renommer</span></button>
       <button class="mi" data-a="dup">${icon('dup')}<span>Dupliquer</span></button>
       <button class="mi" data-a="bak">${icon('save')}<span>Exporter une sauvegarde (.json)</span></button>
-      <button class="mi" data-a="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer</span></button>`, s => {
+      <button class="mi" data-a="del" style="color:#ff6b6b">${icon('trash')}<span>Supprimer ${p0.type === 'rig' ? 'le rig' : p0.type === 'montage' ? 'le montage' : 'le projet'}</span></button>`, s => {
       s.onclick = async e => {
         const b = e.target.closest('[data-a]'); if (!b) return; closeSheet();
         const p = await PA.DB.get('projects', id); if (!p) return;
         const a = b.dataset.a;
         if (a === 'open') return openProject(id);
         if (a === 'mont') return PA.AnimLink.toMontage(id);
-        if (a === 'ren') { const n = await PA.promptBox('Renommer le projet', p.name); if (n) { p.name = n.slice(0, 40); await PA.DB.put('projects', p); App.refresh(); } return; }
+        if (a === 'ren') return App.renameProject(p);
         if (a === 'dup') {
           const cells = await PA.DB.cellsByPrefix(p.id + '/'), nid = uid();
           await PA.DB.putMany([...cells].map(([k, v]) => [nid + k.slice(p.id.length), v]));
           const np2 = { ...p, id: nid, name: p.name + ' (copie)', created: Date.now(), updated: Date.now() }; if (p.type === 'rig') PA.RG.remapKeys(np2, p.id, nid); await PA.DB.put('projects', np2); App.refresh(); toast('Projet dupliqué'); return;
         }
         if (a === 'bak') return exportBackup(p);
-        if (a === 'del') { if (await PA.confirmBox('Supprimer le projet', `Supprimer définitivement « ${p.name} » ?`, 'Supprimer')) { await PA.DB.delPrefix(p.id + '/'); await PA.DB.del('projects', p.id); App.refresh(); toast('Projet supprimé'); } }
+        if (a === 'del') return App.deleteProject(p);
       };
     });
   }
