@@ -564,11 +564,15 @@
     if (!d.mode) { typeSheet(); return null; }
     let hit = null, bd = 18 * dpr;
     for (const j of d.joints) { const s = ap(V, j.x, j.y), dd = Math.hypot(s[0] - p[0], s[1] - p[1]); if (dd < bd) { bd = dd; hit = j; } }
-    if (hit) { // choisir un point, le glisser pour l'ajuster
-      G.sel = hit.id; const off = [hit.x - sc[0], hit.y - sc[1]]; let moved = false; ui();
+    if (hit) { // glisser un point l'ajuste ; pendant le placement guidé, un simple toucher pose le point demandé (épaule collée au cou…)
+      const off = [hit.x - sc[0], hit.y - sc[1]]; let moved = false; if (!G.cur) { G.sel = hit.id; ui(); }
       return {
-        move(q) { if (!moved && Math.hypot(q[0] - p[0], q[1] - p[1]) < 4 * dpr) return; if (!moved) { snap(); moved = true; } const s = S.toScene(q[0], q[1]); hit.x = r1(s[0] + off[0]); hit.y = r1(s[1] + off[1]); G.lens = q; },
-        up() { G.lens = null; if (moved) { S.save(); bar(); } S.redraw(); },
+        move(q) { if (!moved && Math.hypot(q[0] - p[0], q[1] - p[1]) < 6 * dpr) return; if (!moved) { snap(); moved = true; G.sel = hit.id; } const s = S.toScene(q[0], q[1]); hit.x = r1(s[0] + off[0]); hit.y = r1(s[1] + off[1]); G.lens = q; },
+        up() {
+          G.lens = null;
+          if (!moved && G.cur) { snap(); const k = G.cur, j = { id: uid(), k, x: r1(sc[0]), y: r1(sc[1]), p: k === 'bassin' ? null : parentFor(k) }; d.joints.push(j); G.sel = j.id; refreshCur(); S.save(); ui(); return; }
+          if (moved) { S.save(); bar(); } S.redraw();
+        },
         cancel() { G.lens = null; if (moved) undo(true); }
       };
     }
