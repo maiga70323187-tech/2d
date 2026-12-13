@@ -28,12 +28,12 @@
     E.tool = t; E.mode = null; E.closePopover();
     $$('#toolPill .tb').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
     if (!silent) UI.showOpts(true); else UI.showOpts(false);
-    E.redraw();
+    UI.sculptRow(); E.redraw();
   };
   UI.showOpts = show => { E.showOpts = show; $('#toolPill').hidden = show; $('#optPill').hidden = !show; if (show) UI.refreshOpts(); };
   UI.refreshOpts = () => {
     const p = $('#optPill'); if (p.hidden) return;
-    const t = E.tool, ic = { brush: 'brush', eraser: 'eraser', sculpt: 'sculpt', lasso: 'lasso', fill: 'fill', text: 'text' }[t];
+    const t = E.tool, ic = { brush: 'brush', eraser: 'eraser', sculpt: 'sculpt', shape: 'shapes', lasso: 'lasso', fill: 'fill', text: 'text' }[t];
     let h = `<button class="tb on" data-o="back" aria-label="Outils">${icon(ic)}</button>`;
     if (t === 'brush' || t === 'eraser') {
       const s = E.brushSet();
@@ -41,11 +41,16 @@
             <button class="tb" data-o="size" aria-label="Taille et opacité"><span class="val">${s.size}</span></button>`;
       if (t === 'brush') h += `<button class="tb" data-o="color" aria-label="Couleur"><span class="dot" style="background:${E.color}"></span></button>`;
     } else if (t === 'sculpt') {
-      const SC = PA.Sculpt, O = SC.opts(), T = SC.byId[O.tool] || SC.TOOLS[0], multi = O.all || O.frames;
-      h += `<button class="tb wide" data-o="stype" aria-label="Brosse de sculpture : ${T[1]}">${icon(T[2])}<span class="lbl">${T[1]}</span></button>
-            <button class="tb" data-o="ssize" aria-label="Rayon et force"><span class="val">${O.r}</span></button>`;
+      const SC = PA.Sculpt, O = SC.opts(), multi = O.all || O.frames;
+      h += `<button class="tb" data-o="ssize" aria-label="Rayon et force"><span class="val">${O.r}</span></button>`;
       if (SC.hasInv(O.tool)) h += `<button class="tb ${O.inv ? 'on' : ''}" data-o="sinv" aria-label="Inverser l'effet">${icon(O.inv ? 'minus' : 'plus')}</button>`;
       h += `<button class="tb ${multi ? 'on' : ''}" data-o="sopt" aria-label="Options de sculpture">${icon('sliders')}</button>`;
+    } else if (t === 'shape') {
+      const O = E.opts.shape, s = E.brushSet();
+      h += SHAPES.map(([k, n, i]) => `<button class="tb sm ${O.type === k ? 'on' : ''}" data-o="sh-${k}" aria-label="${n}">${icon(O.fill && k !== 'line' ? i + 'f' : i)}</button>`).join('') +
+        `<button class="tb" data-o="size" aria-label="Taille et opacité"><span class="val">${s.size}</span></button>
+         <button class="tb" data-o="color" aria-label="Couleur"><span class="dot" style="background:${E.color}"></span></button>
+         <button class="tb ${O.fill || O.center || O.eq ? 'on' : ''}" data-o="shopt" aria-label="Options des formes">${icon('sliders')}</button>`;
     } else if (t === 'lasso') {
       h += `<button class="tb ${E.opts.lasso.mode === 'free' ? 'on' : ''}" data-o="lfree" aria-label="Lasso libre">${icon('lasso')}</button>
             <button class="tb ${E.opts.lasso.mode === 'rect' ? 'on' : ''}" data-o="lrect" aria-label="Sélection rectangulaire">${icon('selrect')}</button>`;
@@ -58,11 +63,37 @@
             <button class="tb" data-o="tsize" aria-label="Taille du texte"><span class="val">${E.opts.text.size}pt</span></button>
             <button class="tb" data-o="color" aria-label="Couleur"><span class="dot" style="background:${E.color}"></span></button>`;
     }
-    p.innerHTML = h;
+    p.innerHTML = h; UI.sculptRow();
     const pc = $('#optPrev'); if (pc) { pc.style.width = '56px'; pc.style.height = '26px'; PA.Brushes.preview(pc, E.brush(), t === 'eraser' ? '#ffffff' : (E.color === '#000000' || PA.hexToHsv(E.color).v < 0.25 ? '#ffffff' : E.color), 9); }
   };
+  const SHAPES = [['line', 'Ligne', 'shline'], ['ellipse', 'Ellipse', 'shellipse'], ['rect', 'Rectangle', 'shrect'], ['diamond', 'Losange', 'shdiamond']];
+  /* Brosses de sculpture toujours visibles sous la barre d'outils (comme dans l'atelier Personnages) */
+  UI.sculptRow = () => {
+    const r = $('#sculptRow'); if (!r) return;
+    const on = E.tool === 'sculpt' && !!E.proj && !(PA.Char && PA.Char.isChar(E.curLayer()));
+    if (!on) { if (!r.hidden) { r.hidden = true; r.innerHTML = ''; } return; }
+    const SC = PA.Sculpt, O = SC.opts();
+    r.innerHTML = SC.TOOLS.map(([id, n, ic]) => `<button class="rtb ${id === O.tool ? 'on' : ''}" data-s="${id}" aria-label="${n}">${icon(ic)}<span>${n}</span></button>`).join('');
+    r.hidden = false;
+    const b = $('.rtb.on', r); if (b) b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  };
+  function shapeSheet() {
+    E.closePopover();
+    const O = E.opts.shape, sw = v => `<i class="sw ${v ? 'on' : ''}"></i>`, b = E.brush();
+    openSheet(`<h3>Formes</h3><p class="pnote">Ligne, ellipse, rectangle, losange : tracés avec le pinceau, la couleur et la taille choisis. Ce sont des traits : la sculpture peut les modeler ensuite.</p>
+      <button class="mi" id="shF"><span>Plein<br><small style="color:var(--mute);font-weight:400">remplit l'intérieur de la couleur</small></span>${sw(O.fill)}</button>
+      <button class="mi" id="shC"><span>Depuis le centre<br><small style="color:var(--mute);font-weight:400">le premier toucher est le centre de la forme</small></span>${sw(O.center)}</button>
+      <button class="mi" id="shE"><span>Proportions égales<br><small style="color:var(--mute);font-weight:400">cercle, carré, losange régulier ; ligne : angles de 15°</small></span>${sw(O.eq)}</button>
+      <button class="mi" id="shB">${icon('brush')}<span>Pinceau : ${esc(b.name)}</span>${icon('right')}</button>`, s => {
+      const tog = (id, k) => { $('#' + id, s).onclick = () => { O[k] = !O[k]; $('#' + id + ' .sw', s).classList.toggle('on', O[k]); E.savePrefs(); UI.refreshOpts(); }; };
+      tog('shF', 'fill'); tog('shC', 'center'); tog('shE', 'eq');
+      $('#shB', s).onclick = () => { closeSheet(); setTimeout(brushSheet, 50); };
+    });
+  }
   function onOpt(o, btn) {
     const t = E.tool;
+    if (o.startsWith('sh-')) { E.opts.shape.type = o.slice(3); E.savePrefs(); return UI.refreshOpts(); }
+    if (o === 'shopt') return shapeSheet();
     if (o === 'back') { E.closePopover(); return UI.showOpts(false); }
     if (o === 'type') return brushSheet();
     if (o === 'size') return sizePopover();
@@ -132,7 +163,7 @@
     if (kind === 'floating') {
       const F = E.floating; if (!F) return UI.showActionBar(null);
       h = btn('ok', 'check', 'Valider', 'ok') + (F.kind === 'text' ? btn('tedit', 'edit', 'Modifier le texte') + btn('tfont', 'font', 'Police') : btn('fcopy', 'copy', 'Copier')) +
-        btn('fh', 'fliph', 'Miroir horizontal') + btn('fv', 'flipv', 'Miroir vertical') + (F.kind !== 'text' ? btn('bg', 'wand', 'Retirer le fond uni') : '') + btn('fdel', 'trash', 'Supprimer') + `<span class="sep"></span>` + btn('fcancel', 'close', 'Annuler');
+        btn('fh', 'fliph', 'Miroir horizontal') + btn('fv', 'flipv', 'Miroir vertical') + (F.kind !== 'text' && !F.vec ? btn('bg', 'wand', 'Retirer le fond uni') : '') + btn('fdel', 'trash', 'Supprimer') + `<span class="sep"></span>` + btn('fcancel', 'close', 'Annuler');
     } else if (kind === 'frame') {
       h = btn('dup', 'dup', 'Dupliquer l\'image') + btn('ins', 'insert', 'Insérer une image vide avant') + btn('cpf', 'copy', 'Copier l\'image') + btn('psf', 'paste', 'Coller l\'image après') +
         btn('ml', 'left', 'Déplacer à gauche') + btn('mr', 'right', 'Déplacer à droite') + btn('clr', 'eraser', 'Effacer le calque actif sur cette image') + btn('del', 'trash', 'Supprimer l\'image') + `<span class="sep"></span>` + btn('x', 'close', 'Fermer');
@@ -271,7 +302,7 @@
       <li>Toucher l'image active dans la bande du bas : actions sur l'image (dupliquer, déplacer, supprimer…).</li>
       <li>Bouton ⤢ en haut : un doigt déplace le canevas ; « Recentrer » remet la vue à zéro.</li></ul>
       <h3>Au clavier</h3><ul>
-      <li>B pinceau · E gomme · S sculpture · L lasso · G remplissage · T texte</li><li>← → image précédente / suivante · N nouvelle image · Entrée lecture</li>
+      <li>B pinceau · E gomme · S sculpture · U formes · L lasso · G remplissage · T texte</li><li>← → image précédente / suivante · N nouvelle image · Entrée lecture</li>
       <li>Ctrl+Z / Ctrl+Y annuler / rétablir · Ctrl+C / Ctrl+V copier / coller</li><li>[ ] taille du pinceau · O pelure d'oignon · 0 recentrer · Espace + glisser : déplacer</li></ul></div>`);
   }
   async function exportPNG() {
@@ -372,6 +403,14 @@
   function bind() {
     $('#toolPill').onclick = e => { const b = e.target.closest('[data-tool]'); if (b) UI.selectTool(b.dataset.tool); };
     $('#optPill').onclick = e => { const b = e.target.closest('[data-o]'); if (b) onOpt(b.dataset.o, b); };
+    $('#sculptRow').onclick = e => {
+      const b = e.target.closest('[data-s]'); if (!b) return; const SC = PA.Sculpt, O = SC.opts();
+      O.tool = b.dataset.s; E.savePrefs(); UI.refreshOpts(); UI.sculptRow();
+      const T = SC.byId[O.tool];
+      if (O.tool === 'clone') toast(SC.src ? 'Cloner : touchez pour recopier depuis la source (+)' : "Cloner : touchez d'abord l'endroit à recopier", 3000);
+      else toast(T[3] + (T[4] ? ' · bouton − : ' + T[4].charAt(0).toLowerCase() + T[4].slice(1) : ''), 1800);
+      E.redraw();
+    };
     $('#actionBar').onclick = e => { const b = e.target.closest('[data-a]'); if (b) onAction(b.dataset.a); };
     $('#eBack').onclick = async () => { await E.close(); PA.App.home(); };
     $('#eRuler').onclick = () => { if (UI.bar === 'guide') UI.showActionBar(null); else { if (E.floating) E.commitFloating(); UI.showActionBar('guide'); } };

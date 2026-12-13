@@ -82,6 +82,7 @@
     const build = () => {
       if (t === 'line') return [[a[0], a[1], b[0], b[1]], false];
       if (t === 'rect') return [[a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]], true];
+      if (t === 'diamond') { const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2; return [[cx, a[1], b[0], cy, cx, b[1], a[0], cy], true]; }
       const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, rx = Math.abs(b[0] - a[0]) / 2, ry = Math.abs(b[1] - a[1]) / 2, n = 48, out = [];
       for (let i = 0; i < n; i++) { const u = i / n * Math.PI * 2; out.push(cx + Math.cos(u) * rx, cy + Math.sin(u) * ry); } return [out, true];
     };

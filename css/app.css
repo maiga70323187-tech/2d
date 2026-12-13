@@ -526,7 +526,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 /* Calque personnage (animation image par image) */
 .charbar{display:none;gap:2px;background:var(--panel);border-radius:14px;padding:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .charbar::-webkit-scrollbar{display:none}
-#editor.charmode #toolPill,#editor.charmode #optPill{display:none!important}
+#editor.charmode #toolPill,#editor.charmode #optPill,#editor.charmode #sculptRow{display:none!important}
 #editor.charmode .charbar{display:flex}
 .cbtn{flex:none;min-width:44px;height:46px;padding:2px 3px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#d9d9de}
 .cbtn svg{width:20px;height:20px}
@@ -568,5 +568,10 @@ svg.gdman{width:52px;height:56px;flex:none;fill:none;stroke:none}
 .mi.cfl canvas{width:56px;height:56px;flex:none;border-radius:8px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
 .mi.cfl:disabled{opacity:.45}
 /* Sculpture : bouton de la brosse avec son nom */
+.tb.sm{width:38px}
+.srow{display:flex;gap:2px;overflow-x:auto;padding:0 8px 6px;scrollbar-width:none;flex:none}
+.srow::-webkit-scrollbar{display:none}
+.srow .rtb{min-width:58px;flex:none}
+.srow .rtb span{font-size:10px}
 .tb.wide{width:auto;min-width:46px;padding:0 10px;display:flex;align-items:center;gap:6px}
 .tb.wide .lbl{font-size:12px;font-weight:600;white-space:nowrap}

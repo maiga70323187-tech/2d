@@ -9,7 +9,7 @@
     color: '#1B1B1B', brushId: 'pen', eraserId: 'e-hard',
     opts: {
       brush: {}, eraser: {}, fill: { tol: 20, all: true }, lasso: { mode: 'free' },
-      text: { font: 'Patrick Hand', size: 64 }, stabilizer: 0.25, stylusOnly: false, simPressure: true
+      text: { font: 'Patrick Hand', size: 64 }, shape: { type: 'line', fill: false, center: false, eq: false }, stabilizer: 0.25, stylusOnly: false, simPressure: true
     },
     view: { s: 1, r: 0, tx: 0, ty: 0, fit: 1 }, moveMode: false,
     hist: [], fut: [], flats: new Map(), flatScale: 1, floating: null, guide: null, clip: null,
@@ -46,7 +46,7 @@
     })();
     return c.loading;
   }
-  async function ensureFrame(fid) { await Promise.all(E.proj.layers.map(l => ensureCanvas(fid, l.id))); evict(); }
+  async function ensureFrame(fid) { await Promise.all(E.proj.layers.map(l => ensureCanvas(fid, l.id))); if (PA.Vec) await PA.Vec.loadFrame(fid); evict(); }
   E.ensureFrame = ensureFrame;
   function evict() {
     const loaded = [...E.cells.entries()].filter(([, c]) => c.cv && !c.dirty && c.blob);
@@ -54,15 +54,22 @@
     const cur = curFrame() && curFrame().id;
     loaded.sort((a, b) => (a[1].used || 0) - (b[1].used || 0));
     for (const [k, c] of loaded.slice(0, loaded.length - CELL_LRU)) if (!k.includes('/' + cur + '/')) c.cv = null;
+    if (PA.Vec && cur) PA.Vec.evict(cur);
   }
+  /* Écriture directe en pixels dans une cellule. Une cellule à traits vectoriels redevient une simple image
+     (les outils qui connaissent les traits passent par PA.Vec et E.cellCv). */
   function writable(fid, lid) {
+    if (PA.Vec && E.vec.size && E.vec.has(PA.Vec.key(fid, lid))) PA.Vec.drop(fid, lid);
+    return cellCv(fid, lid);
+  }
+  function cellCv(fid, lid) {
     const k = ckey(fid, lid); let c = E.cells.get(k);
     if (!c) { c = { cv: makeCanvas(E.proj.w, E.proj.h), blob: null, dirty: false }; E.cells.set(k, c); E.pendingDel.delete(k); }
     if (!c.cv) throw new Error('cellule non chargée');
     c.used = performance.now();
     return c.cv;
   }
-  E.writable = writable;
+  E.writable = writable; E.cellCv = cellCv;
   function touched(fid, lid) {
     const c = cell(fid, lid); if (c) { c.dirty = true; c.ver = (c.ver || 0) + 1; }
     invalidateFlat(fid); E.saveSoon();
@@ -293,6 +300,7 @@
   /* Applique fn(ctx) sur le calque actif avec enregistrement de l'historique de la zone touchée */
   function editLayer(box, fn) {
     const fr = curFrame(), L = curLayer(), rg = region(box); if (!rg) return;
+    if (PA.Vec && PA.Vec.editBase(fr.id, L.id, rg, fn)) return; // cellule à traits : sur le fond, sous les traits
     const cv = writable(fr.id, L.id), c = cv.getContext('2d');
     const before = c.getImageData(rg.x, rg.y, rg.w, rg.h);
     c.save(); fn(c); c.restore();
@@ -412,11 +420,12 @@
     if (E.mode === 'picker') return { up: () => pickColor(d) };
     const L = curLayer();
     if (PA.Char && PA.Char.isChar(L)) return PA.Char.action(p, e);
-    const needLayer = ['brush', 'eraser', 'fill', 'lasso', 'text', 'sculpt'].includes(E.tool);
+    const needLayer = ['brush', 'eraser', 'fill', 'lasso', 'text', 'sculpt', 'shape'].includes(E.tool);
     if (needLayer && (L.locked || !L.visible)) { toast(L.locked ? 'Calque verrouillé' : 'Calque masqué'); return null; }
     await ensureFrame(curFrame().id);
     if (E.tool === 'brush' || E.tool === 'eraser') return strokeAction(e, d);
     if (E.tool === 'sculpt') return PA.Sculpt.action(e, d);
+    if (E.tool === 'shape') return shapeAction(e, d);
     if (E.tool === 'fill') return { up: (q) => { const dd = toDoc(q.x, q.y); floodFill(Math.floor(dd.x), Math.floor(dd.y)); } };
     if (E.tool === 'lasso') return lassoAction(d);
     if (E.tool === 'text') return { up: () => PA.Tools.newText(d) };
@@ -433,16 +442,40 @@
       if (G.type === 'mirror') mirror = PA.Guides.mirrorFn(G);
       else if (PA.Guides.dist(G, d) * E.view.s < 34) snap = PA.Guides.snapFn(G);
     }
-    const s = new PA.Brushes.Stroke({ brush: br, ctx: sc, color: eraser ? '#000000' : E.color, size: set.size, opacity: set.op, stabilizer: E.opts.stabilizer, simPressure: E.opts.simPressure && e.pointerType !== 'pen', snap, mirror });
-    stroke = { s, eraser, opacity: set.op };
+    const s = new PA.Brushes.Stroke({ brush: br, ctx: sc, color: eraser ? '#000000' : E.color, size: set.size, opacity: set.op, stabilizer: E.opts.stabilizer, simPressure: E.opts.simPressure && e.pointerType !== 'pen', snap, mirror, record: !!PA.Vec });
+    stroke = { s, eraser, opacity: set.op }; const fr = curFrame(), L = curLayer();
     s.begin(d.x, d.y, pressure(e), e.timeStamp); redraw();
     return {
       move(q, ev) { const dd = toDoc(q.x, q.y); s.move(dd.x, dd.y, pressure(ev), ev.timeStamp); redraw(); },
       up() {
         const box = s.end(); const st = stroke; stroke = null;
-        if (box) editLayer(box, c => { c.globalAlpha = st.opacity; c.globalCompositeOperation = st.eraser ? 'destination-out' : 'source-over'; c.drawImage(strokeCv, 0, 0); });
+        // le trait est gardé point par point (sculptable) ; la gomme coupe les traits
+        const vec = box && PA.Vec && fr === curFrame() && L === curLayer() && (st.eraser ? PA.Vec.erase(fr.id, L.id, s, st.opacity, strokeCv) : PA.Vec.addItems(fr.id, L.id, PA.Vec.fromStroke(s, st.opacity)));
+        if (box && !vec) editLayer(box, c => { c.globalAlpha = st.opacity; c.globalCompositeOperation = st.eraser ? 'destination-out' : 'source-over'; c.drawImage(strokeCv, 0, 0); });
         redraw();
       },
+      cancel() { stroke = null; redraw(); }
+    };
+  }
+
+  /* ---------- Formes : ligne, ellipse, rectangle, losange (traits vectoriels, avec le pinceau choisi) ---------- */
+  function shapeAction(e, d) {
+    const P = E.proj; if (!strokeCv || strokeCv.width !== P.w || strokeCv.height !== P.h) strokeCv = makeCanvas(P.w, P.h);
+    const sc = strokeCv.getContext('2d'), br = PA.Brushes.byId[E.brushId] || PA.Brushes.byId.pen, set = E.opts.brush[br.id], O = E.opts.shape;
+    const fr = curFrame(), L = curLayer(); let items = [];
+    stroke = { eraser: false, opacity: set.op };
+    const build = (q, ev) => {
+      items = PA.Vec.shape(O, d, q, ev && ev.shiftKey, { b: br.id, c: E.color, w: set.size, o: set.op });
+      sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalAlpha = 1; sc.globalCompositeOperation = 'source-over'; sc.clearRect(0, 0, P.w, P.h);
+      for (const it of items) PA.Vec.render(sc, it);
+      const t = O.type, dx = q.x - d.x, dy = q.y - d.y;
+      if (items.length) badge(t === 'line' ? `${Math.round(Math.hypot(dx, dy))} px  ${Math.round(((Math.atan2(-dy, dx) * 180 / Math.PI) + 360) % 360)}°` : `${Math.round(Math.abs(dx) * (O.center ? 2 : 1))} × ${Math.round(Math.abs(dy) * (O.center ? 2 : 1))}`);
+      redraw();
+    };
+    build(d);
+    return {
+      move(q, ev) { build(toDoc(q.x, q.y), ev); },
+      up() { stroke = null; if (items.length && fr === curFrame() && L === curLayer()) PA.Vec.addItems(fr.id, L.id, items); redraw(); },
       cancel() { stroke = null; redraw(); }
     };
   }
@@ -530,6 +563,10 @@
     const rg = region({ x0, y0, x1, y1 }); if (!rg || rg.w < 2 || rg.h < 2) return;
     const fr = curFrame(), L = curLayer(), ce = cell(fr.id, L.id);
     if (!ce || !ce.cv) { toast('Rien à sélectionner sur ce calque'); return; }
+    if (PA.Vec && PA.Vec.getSync(fr.id, L.id)) { // traits vectoriels : ils restent des traits (sculptables) une fois déplacés
+      const F = PA.Vec.liftSel(fr.id, L.id, path); if (!F) { toast('Sélection vide'); return; }
+      setFloating(F); return;
+    }
     const src = ce.cv, sc = src.getContext('2d');
     const crop = makeCanvas(rg.w, rg.h), cc = crop.getContext('2d');
     cc.drawImage(src, -rg.x, -rg.y);
@@ -596,6 +633,7 @@
     E.floating = null; PA.UI && PA.UI.showActionBar(null);
     const fi = E.proj.frames.findIndex(f => f.id === F.fid); if (fi < 0) return;
     await ensureFrame(F.fid);
+    if (PA.Vec && E.proj.layers.some(l => l.id === F.lid) && PA.Vec.commitFloat(F)) return;
     const cv = writable(F.fid, F.lid), c = cv.getContext('2d');
     const before = F.before || c.getImageData(0, 0, cv.width, cv.height);
     c.save(); c.translate(F.cx, F.cy); c.rotate(F.rot); c.scale(F.sx * (F.fx ? -1 : 1), F.sy * (F.fy ? -1 : 1)); c.drawImage(F.cv, -F.w / 2, -F.h / 2); c.restore();
@@ -605,6 +643,7 @@
   E.commitFloating = commitFloating;
   async function dropFloating(keepDeleted) { // supprimer (sel : pixels retirés) ou annuler
     const F = E.floating; if (!F) return; E.floating = null; PA.UI && PA.UI.showActionBar(null);
+    if (F.vb) { await ensureFrame(F.fid); if (PA.Vec.dropFloat(F, keepDeleted)) return; }
     if (F.kind === 'sel' && F.before) {
       await ensureFrame(F.fid); const cv = writable(F.fid, F.lid), c = cv.getContext('2d');
       if (keepDeleted) { const after = c.getImageData(0, 0, cv.width, cv.height); push(pixelEntry(F.fid, F.lid, 0, 0, F.before, after)); }
@@ -670,13 +709,13 @@
 
   /* ======================= Opérations sur les images ======================= */
   function snapshotFrameCells(fid) {
-    return E.proj.layers.map(L => { const c = cell(fid, L.id); return c ? { lid: L.id, cv: c.cv ? cloneCanvas(c.cv) : null, blob: c.blob } : null; }).filter(Boolean);
+    return E.proj.layers.map(L => { const c = cell(fid, L.id); return c ? { lid: L.id, cv: c.cv ? cloneCanvas(c.cv) : null, blob: c.blob, vec: PA.Vec ? PA.Vec.snap(fid, L.id) : null } : null; }).filter(Boolean);
   }
   function restoreFrameCells(fid, snaps) {
-    for (const s of snaps) { const k = ckey(fid, s.lid); E.cells.set(k, { cv: s.cv ? cloneCanvas(s.cv) : null, blob: s.blob, dirty: true }); E.pendingDel.delete(k); }
+    for (const s of snaps) { const k = ckey(fid, s.lid); E.cells.set(k, { cv: s.cv ? cloneCanvas(s.cv) : null, blob: s.blob, dirty: true }); E.pendingDel.delete(k); if (s.vec) PA.Vec.restore(fid, s.lid, s.vec); }
     invalidateFlat(fid);
   }
-  function removeFrameCells(fid) { for (const L of E.proj.layers) { const k = ckey(fid, L.id); if (E.cells.has(k)) { E.cells.delete(k); E.pendingDel.add(k); } } E.flats.delete(fid); }
+  function removeFrameCells(fid) { for (const L of E.proj.layers) { const k = ckey(fid, L.id); if (E.cells.has(k)) { E.cells.delete(k); E.pendingDel.add(k); } PA.Vec && PA.Vec.drop(fid, L.id); } E.flats.delete(fid); }
   async function insertFrame(at, snaps, rec = true) {
     await commitFloating();
     const f = { id: uid() }; E.proj.frames.splice(at, 0, f);
@@ -715,6 +754,7 @@
   E.clearFrameLayer = async () => {
     const fr = curFrame(), L = curLayer(); await ensureFrame(fr.id); const ce = cell(fr.id, L.id);
     if (!ce || !ce.cv) return;
+    if (PA.Vec && PA.Vec.clear(fr.id, L.id)) return;
     editLayer({ x0: 0, y0: 0, x1: E.proj.w, y1: E.proj.h }, c => c.clearRect(0, 0, E.proj.w, E.proj.h));
   };
   async function afterFrames() { E.dirtyMeta = true; if (PA.Char && PA.Char.has(E.proj)) { PA.Char.rev++; E.flats.clear(); } drawStrip(); await ensureFrame(curFrame().id); redraw(); E.saveSoon(); PA.UI && PA.UI.updateHeader(); }
@@ -725,16 +765,16 @@
     const F = E.floating;
     if (F) {
       const cv = makeCanvas(F.w, F.h); cv.getContext('2d').drawImage(F.cv, 0, 0);
-      E.clip = { cv, w: F.w, h: F.h, cx: F.cx, cy: F.cy, sx: F.sx, sy: F.sy, rot: F.rot, fx: F.fx, fy: F.fy }; toast('Sélection copiée'); return;
+      E.clip = { cv, w: F.w, h: F.h, cx: F.cx, cy: F.cy, sx: F.sx, sy: F.sy, rot: F.rot, fx: F.fx, fy: F.fy, vec: F.vec ? { ...F.vec, raster: F.vec.raster ? cloneCanvas(F.vec.raster) : null } : null }; toast('Sélection copiée'); return;
     }
     await ensureFrame(curFrame().id); const ce = cell(curFrame().id, curLayer().id);
     if (!ce || !ce.cv) return toast('Calque vide');
-    E.clip = { cv: cloneCanvas(ce.cv), w: E.proj.w, h: E.proj.h, cx: E.proj.w / 2, cy: E.proj.h / 2 }; toast('Calque copié');
+    E.clip = { cv: cloneCanvas(ce.cv), w: E.proj.w, h: E.proj.h, cx: E.proj.w / 2, cy: E.proj.h / 2, vec: PA.Vec ? PA.Vec.layerClip(curFrame().id, curLayer().id) : null }; toast('Calque copié');
   };
   E.paste = async () => {
     if (!E.clip) return toast('Rien à coller');
     await commitFloating(); await ensureFrame(curFrame().id);
-    const C = E.clip; setFloating({ kind: 'paste', cv: cloneCanvas(C.cv), w: C.w, h: C.h, cx: C.cx, cy: C.cy, sx: C.sx || 1, sy: C.sy || 1, rot: C.rot || 0, fx: C.fx, fy: C.fy });
+    const C = E.clip; setFloating({ kind: 'paste', cv: cloneCanvas(C.cv), w: C.w, h: C.h, cx: C.cx, cy: C.cy, sx: C.sx || 1, sy: C.sy || 1, rot: C.rot || 0, fx: C.fx, fy: C.fy, vec: C.vec ? { ...C.vec, raster: C.vec.raster ? cloneCanvas(C.vec.raster) : null } : null });
   };
 
   /* ======================= Lecture ======================= */
@@ -786,7 +826,8 @@
         const ver = c.ver; const b = await PA.canvasToBlob(c.cv);
         if (c.ver === ver) c.dirty = false; c.blob = b; entries.push([k, b]);
       }
-      for (const k of E.pendingDel) if (!E.cells.has(k)) entries.push([k, null]);
+      if (PA.Vec) await PA.Vec.saveInto(entries);
+      for (const k of E.pendingDel) if (!E.cells.has(k) && !E.vec.has(k)) entries.push([k, null]);
       E.pendingDel.clear();
       if (entries.length) await PA.DB.putMany(entries);
       P.updated = Date.now(); P.thumb = await makeThumb();
@@ -810,7 +851,8 @@
     proj.grid = Object.assign({ on: false, size: Math.round(proj.h / 12), opacity: 0.35, color: '#4D96FF' }, proj.grid || {});
     E.flatScale = Math.min(1, FLAT_MAX / Math.max(proj.w, proj.h));
     const blobs = await PA.DB.cellsByPrefix(proj.id + '/');
-    for (const [k, b] of blobs) { if (k.includes('/~audio') || k.includes('/~char/')) continue; E.cells.set(k, { cv: null, blob: b, dirty: false }); }
+    for (const [k, b] of blobs) { if (k.includes('/~audio') || k.includes('/~char/') || k.includes('/~vec/')) continue; E.cells.set(k, { cv: null, blob: b, dirty: false }); }
+    PA.Vec && PA.Vec.reset(blobs);
     PA.Char && PA.Char.reset();
     PA.Timeline && PA.Timeline.reset();
     PA.Audio && await PA.Audio.loadProject(blobs);
@@ -821,7 +863,7 @@
   E.close = async () => {
     if (PA.Audio && PA.Audio.rec) await PA.Audio.rec.stop();
     E.stop(); await commitFloating(); PA.Timeline && PA.Timeline.reset(); await E.saveNow();
-    E.proj = null; E.cells = new Map(); E.flats = new Map(); tintCache.clear(); PA.Char && PA.Char.reset();
+    E.proj = null; E.cells = new Map(); E.vec = new Map(); E.flats = new Map(); tintCache.clear(); PA.Char && PA.Char.reset();
   };
 
   /* ======================= Clavier ======================= */
@@ -835,7 +877,7 @@
     if (mod && k === 'v') { e.preventDefault(); E.paste(); return; }
     if (mod) return;
     if (k === ' ') { spaceDown = true; e.preventDefault(); return; }
-    const map = { b: 'brush', e: 'eraser', s: 'sculpt', l: 'lasso', g: 'fill', t: 'text' };
+    const map = { b: 'brush', e: 'eraser', s: 'sculpt', u: 'shape', l: 'lasso', g: 'fill', t: 'text' };
     if (map[k]) { PA.UI.selectTool(map[k]); return; }
     if (k === 'arrowright' || k === '.') gotoFrame(E.fi + 1);
     else if (k === 'arrowleft' || k === ',') gotoFrame(E.fi - 1);

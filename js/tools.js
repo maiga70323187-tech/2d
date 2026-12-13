@@ -199,7 +199,7 @@
       const L = P.layers[i];
       if (!await PA.confirmBox('Supprimer le calque', `Supprimer « ${L.name} » sur toutes les images ? Cette action vide l'historique d'annulation.`, 'Supprimer')) return false;
       await E.commitFloating();
-      for (const f of P.frames) { const k = E.ckey(f.id, L.id); if (E.cells.has(k)) { E.cells.delete(k); E.pendingDel.add(k); } }
+      for (const f of P.frames) { const k = E.ckey(f.id, L.id); if (E.cells.has(k)) { E.cells.delete(k); E.pendingDel.add(k); } PA.Vec.drop(f.id, L.id); }
       P.layers.splice(i, 1); E.li = clamp(E.li >= i ? E.li - 1 : E.li, 0, P.layers.length - 1);
       if (PA.Char && L.rig) await PA.Char.removed(P, L);
       E.clearHistory(); Layers.changed(); return true;
@@ -209,7 +209,7 @@
       await E.commitFloating();
       const L = P.layers[i], N = { ...L, id: uid(), name: L.name + ' (copie)' };
       if (L.rig) N.rig = PA.Char.cloneRig(L.rig); // calque personnage : clés et réglages indépendants
-      for (const f of P.frames) { const c = E.cells.get(E.ckey(f.id, L.id)); if (c) E.cells.set(E.ckey(f.id, N.id), { cv: c.cv ? E.cloneCanvas(c.cv) : null, blob: c.blob, dirty: true }); }
+      for (const f of P.frames) { const c = E.cells.get(E.ckey(f.id, L.id)); if (c) E.cells.set(E.ckey(f.id, N.id), { cv: c.cv ? E.cloneCanvas(c.cv) : null, blob: c.blob, dirty: true }); PA.Vec.copyLayer(f.id, L.id, N.id); }
       P.layers.splice(i + 1, 0, N); E.li = i + 1; Layers.changed(); E.saveSoon();
     },
     move(i, dir) { const P = E.proj, j = i + dir; if (j < 0 || j >= P.layers.length) return; [P.layers[i], P.layers[j]] = [P.layers[j], P.layers[i]]; if (E.li === i) E.li = j; else if (E.li === j) E.li = i; Layers.changed(); },
@@ -225,7 +225,7 @@
         await E.ensureFrame(f.id); const src = cu.cv || (await createImageBitmap(cu.blob));
         const cv = E.writable(f.id, lo.id), c = cv.getContext('2d');
         c.globalAlpha = up.opacity; c.globalCompositeOperation = up.blend || 'source-over'; c.drawImage(src, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-        E.touched(f.id, lo.id); E.cells.delete(E.ckey(f.id, up.id)); E.pendingDel.add(E.ckey(f.id, up.id));
+        E.touched(f.id, lo.id); E.cells.delete(E.ckey(f.id, up.id)); E.pendingDel.add(E.ckey(f.id, up.id)); PA.Vec.drop(f.id, up.id);
         prog.set((n + 1) / P.frames.length);
       }
       prog.close(); P.layers.splice(i, 1); E.li = i - 1; E.clearHistory(); Layers.changed();

@@ -1,6 +1,8 @@
 /* Pixanim – Sculpture dans l'animation image par image.
    Les brosses de sculpture de Grease Pencil (Saisir, Pousser, Lisser, Épaisseur, Intensité, Aléatoire, Torsion,
-   Pincer, Cloner), adaptées au dessin en pixels : on modèle le dessin déjà fait au lieu de redessiner.
+   Pincer, Cloner) : on modèle le dessin déjà fait au lieu de redessiner. Comme dans l'atelier Personnages, elles
+   déplacent les points des traits (le trait est redessiné net, avec son pinceau et son épaisseur) ; le dessin en
+   pixels (dessin d'avant, remplissages, images) est déformé avec lui.
    Rayon à l'écran (comme Grease Pencil : on zoome pour travailler fin), force, inversion, atténuation,
    pression du stylet, symétrie (guide miroir), tous les calques et plusieurs images à la fois.
    Les pixels sont lus une fois au début du geste, modifiés en mémoire, puis réécrits par zones. */
@@ -26,7 +28,7 @@
   const RMAX = 300; // rayon maximal sur le dessin (en pixels du document) : les grosses brosses restent fluides sur téléphone
   const DEF = { tool: 'grab', r: 40, k: 0.5, inv: false, fall: 'smooth', press: true, all: false, frames: 0, ffall: true };
   SC.opts = () => { const o = E.opts.sculpt || (E.opts.sculpt = {}); for (const k in DEF) if (o[k] === undefined) o[k] = DEF[k]; return o; };
-  SC._t = { dab, target, grab }; // pour les tests
+  SC._t = { dab, target, grab, vdab }; // pour les tests
   SC.hasInv = id => !!(SC.byId[id] && SC.byId[id][4]);
 
   /* ======================= Atténuation et bruit ======================= */
@@ -197,23 +199,126 @@
     T.gbox = gb;
   }
 
+  /* ======================= Traits vectoriels : on déplace leurs points (comme dans l'atelier Personnages) ======================= */
+  /* Une cellule à traits : les points des traits bougent (le trait est redessiné net, à la même épaisseur) ;
+     le fond en pixels (dessin d'avant, remplissages) suit avec le moteur en pixels ci-dessus. */
+  function vtarget(fid, lid, V) {
+    return { fid, lid, V, vec: true, s0: V.s.slice(), rg: null, all: null, pix: V.base ? target(fid, lid, V.base) : null, g: null, n: 0 };
+  }
+  const X = () => PA.Vec;
+  const q2 = v => Math.round(v * 100) / 100, q3 = v => Math.round(v * 1000) / 1000;
+  function grow(VT, b) { if (b) VT.rg = X().union(VT.rg, b); }
+  // remplace le trait i par sa nouvelle version (zone redessinée : seulement là où le dessin change)
+  function put(VT, i, nu, src) { const prev = VT.V.s[i], b = X().patch(prev, nu, src); if (!b) return false; VT.V.s[i] = nu; grow(VT, b); VT.n++; return true; }
+  function vdab(VT, d) {
+    const V = X(), R = d.R, f = FALL[d.fall] || FALL.smooth, t = d.t, k = d.k, sg = d.inv ? -1 : 1, R2 = R * R;
+    if (t === 'clone') return;
+    const box = { x0: d.x - R, y0: d.y - R, x1: d.x + R, y1: d.y + R }, S = VT.V.s, ctr = [{ x: d.x, y: d.y }];
+    for (let i = 0; i < S.length; i++) {
+      const prev = S[i]; if (prev.im || (prev.e && (t === 'thick' || t === 'strength'))) continue;
+      if (!V.inter(V.bbox(prev), box) || !V.near(prev.p, d.x, d.y, R)) continue;
+      // points resserrés autour de la brosse seulement (le reste du trait garde ses points)
+      const D = V.densifyMap(prev, Math.max(1, R / 10), ctr, R, true), nu = D.src ? D.it : { ...prev, p: prev.p.slice() };
+      const P = nu.p, n = P.length / 5, src = t === 'smooth' ? P.slice() : null; let wmax = 0;
+      for (let j = 0; j < n; j++) {
+        const o = j * 5, x = P[o], y = P[o + 1], dx = x - d.x, dy = y - d.y, r2 = dx * dx + dy * dy; if (r2 >= R2) continue;
+        const w = f(Math.sqrt(r2) / R); if (w <= 0.001) continue; if (w > wmax) wmax = w;
+        if (t === 'push') { P[o] += d.vx * w * k; P[o + 1] += d.vy * w * k; }
+        else if (t === 'twist') { const a = sg * 0.12 * k * w, c = Math.cos(a), s = Math.sin(a); P[o] = d.x + c * dx - s * dy; P[o + 1] = d.y + s * dx + c * dy; }
+        else if (t === 'pinch') { const m = 1 - sg * 0.045 * k * w; P[o] = d.x + dx * m; P[o + 1] = d.y + dy * m; }
+        else if (t === 'random') { const amp = Math.max(1.2, R * 0.07) * k * w * 0.6, cs = Math.max(5, R / 2.5); P[o] += noise(x, y, cs, d.seed) * amp; P[o + 1] += noise(x, y, cs, d.seed + 7) * amp; }
+        else if (t === 'smooth') {
+          if (!nu.cl && (j === 0 || j === n - 1)) continue; // les bouts d'un trait ouvert restent en place
+          const a = ((j - 1 + n) % n) * 5, b = ((j + 1) % n) * 5, s = 0.5 * k * w;
+          P[o] += ((src[a] + src[b]) / 2 - src[o]) * s; P[o + 1] += ((src[a + 1] + src[b + 1]) / 2 - src[o + 1]) * s;
+          P[o + 4] += ((src[a + 4] + src[b + 4]) / 2 - src[o + 4]) * s * 0.5;
+        }
+        else if (t === 'thick') P[o + 4] = clamp(P[o + 4] * (1 + sg * 0.12 * k * w), 0.05, 12);
+        P[o] = q2(P[o]); P[o + 1] = q2(P[o + 1]); P[o + 4] = q3(P[o + 4]); // arrondis tout de suite : ce qui est affiché est ce qui sera gardé
+      }
+      if (t === 'strength' && wmax > 0) nu.o = q3(clamp((prev.o ?? 1) + sg * 0.12 * k * wmax, 0.05, 1));
+      put(VT, i, nu, D.src);
+    }
+  }
+  // Saisir : les points sous le doigt au départ suivent le doigt (poids figés au début du geste)
+  function vgrabInit(VT, centers, R, fall) {
+    const V = X(), f = FALL[fall] || FALL.smooth, S = VT.V.s; VT.g = [];
+    for (let i = 0; i < S.length; i++) {
+      const it = S[i]; if (it.im) continue;
+      if (!centers.some(c => V.inter(V.bbox(it), { x0: c.x - R, y0: c.y - R, x1: c.x + R, y1: c.y + R }) && V.near(it.p, c.x, c.y, R))) continue;
+      const D = V.densifyMap(it, Math.max(1, R / 10), centers, R, true);
+      if (D.src) put(VT, i, D.it, D.src);
+      const b = S[i], O = b.p.slice(), n = O.length / 5;
+      const W = centers.map(c => { const w = new Float32Array(n); for (let j = 0; j < n; j++) { const r = Math.hypot(O[j * 5] - c.x, O[j * 5 + 1] - c.y) / R; if (r < 1) w[j] = f(r); } return w; });
+      VT.g.push({ i, b, O, W });
+    }
+  }
+  function vgrab(VT, list) {
+    for (const G of VT.g) {
+      const P = G.O.slice(), n = P.length / 5;
+      for (let j = 0; j < n; j++) { let x = G.O[j * 5], y = G.O[j * 5 + 1], m = false; for (let q = 0; q < list.length; q++) { const w = G.W[q] ? G.W[q][j] : 0; if (w) { x += list[q].dx * w; y += list[q].dy * w; m = true; } } if (m) { P[j * 5] = q2(x); P[j * 5 + 1] = q2(y); } }
+      put(VT, G.i, { ...G.b, p: P }, null);
+    }
+  }
+  // Cloner : recopie (décalés) les morceaux de traits qui sont dans le cercle autour de la source
+  function vclone(VT, list, R) {
+    const V = X(), add = [];
+    for (const it of VT.V.s) {
+      if (it.im || it.e) continue;
+      for (const c of list) {
+        if (!V.inter(V.bbox(it), { x0: c.sx - R, y0: c.sy - R, x1: c.sx + R, y1: c.sy + R })) continue;
+        const d = V.densify(it, Math.max(1, R / 10)), P = d.p, n = P.length / 5; let ni = 0; const keep = new Uint8Array(n);
+        for (let j = 0; j < n; j++) if (Math.hypot(P[j * 5] - c.sx, P[j * 5 + 1] - c.sy) < R) { keep[j] = 1; ni++; }
+        if (!ni) continue;
+        let parts;
+        if (ni === n) parts = [{ ...it, p: P.slice() }];
+        else if (it.f === 2) continue;
+        else { parts = []; let run = []; const fl = () => { if (run.length >= 2) { const p = []; for (const j of run) for (let q = 0; q < 5; q++) p.push(P[j * 5 + q]); const o = { ...it, p }; delete o.cl; parts.push(o); } run = []; }; for (let j = 0; j < n; j++) { if (keep[j]) run.push(j); else fl(); } fl(); }
+        for (const pc of parts) { for (let j = 0; j < pc.p.length; j += 5) { pc.p[j] = q2(pc.p[j] + c.ox); pc.p[j + 1] = q2(pc.p[j + 1] + c.oy); pc.p[j + 2] = q3(pc.p[j + 2]); pc.p[j + 4] = q3(pc.p[j + 4]); } delete pc.sy; pc.sd = (Math.random() * 1e9) | 0 || 1; add.push(pc); }
+      }
+    }
+    for (const a of add) { VT.V.s.push(a); VT.n++; grow(VT, V.bbox(a)); }
+  }
+  function vshow(VT) {
+    const V = X();
+    if (VT.pix && VT.pix.dirty) { const d = VT.pix.dirty; grow(VT, { x0: d[0], y0: d[1], x1: d[2], y1: d[3] }); flush(VT.pix); VT.V.baseBlob = null; }
+    if (VT.rg) { VT.all = V.union(VT.all, VT.rg); V.recomposite(VT.fid, VT.lid, VT.V, V.region(VT.rg)); VT.rg = null; }
+  }
+  function vdone(VT) {
+    const V = X(); vshow(VT);
+    if (!VT.n && !(VT.pix && VT.pix.box)) return null;
+    const B = { s: VT.s0 }, A = { s: VT.V.s.slice() };
+    if (VT.pix && VT.pix.box) { const en = entry(VT.pix); B.b = en.before; A.b = en.after; B.bx = A.bx = en.x; B.by = A.by = en.y; }
+    V.touch(VT.V); E.touched(VT.fid, VT.lid);
+    return V.entry(VT.fid, VT.lid, false, B, A, VT.all);
+  }
+  function vcancel(VT) {
+    const V = X(); VT.V.s = VT.s0.slice();
+    if (VT.pix && VT.pix.box) { VT.pix.buf.set(VT.pix.orig); mark(VT.pix, 0, 0, VT.pix.W, VT.pix.H); flush(VT.pix); }
+    V.recomposite(VT.fid, VT.lid, VT.V, V.region(VT.pix && VT.pix.box ? { x0: 0, y0: 0, x1: E.proj.w, y1: E.proj.h } : VT.all));
+  }
+
   /* ======================= Geste ======================= */
   function layersFor(P, fid, all) {
     const cur = E.curLayer();
     if (!all) return [cur];
     return P.layers.filter(L => L.visible && !L.locked && !(PA.Char && PA.Char.isChar(L)));
   }
+  // cible d'une cellule : traits vectoriels (+ fond) ou simple image
+  function cellTarget(fid, lid, allowNew) {
+    const V = PA.Vec && PA.Vec.getSync(fid, lid);
+    if (V) return vtarget(fid, lid, V);
+    const ce = E.cells.get(E.ckey(fid, lid));
+    if (!ce || !ce.cv) return allowNew ? { fid, lid, pix: target(fid, lid, E.writable(fid, lid)) } : null;
+    return { fid, lid, pix: target(fid, lid, ce.cv) };
+  }
   SC.action = (e, d0) => {
     const P = E.proj, O = SC.opts(), fr = E.curFrame(), tool = O.tool;
     if (tool === 'clone' && !SC.src) { SC.src = { x: d0.x, y: d0.y }; toast('Source placée : touchez ailleurs pour recopier ce qui est ici', 3000); E.redraw(); return null; }
     const R = Math.min(RMAX, Math.max(1.5, O.r / E.view.s)), seed = (Math.random() * 1e6) | 0;
     const targets = [];
-    for (const L of layersFor(P, fr.id, O.all)) {
-      const ce = E.cells.get(E.ckey(fr.id, L.id));
-      if (!ce || !ce.cv) { if (L === E.curLayer() && tool === 'clone' && !O.all) targets.push(target(fr.id, L.id, E.writable(fr.id, L.id))); continue; }
-      targets.push(target(fr.id, L.id, ce.cv));
-    }
-    if (!targets.length) { toast('Rien à sculpter sur cette image : dessinez d\'abord'); return null; }
+    for (const L of layersFor(P, fr.id, O.all)) { const CT = cellTarget(fr.id, L.id, L === E.curLayer() && tool === 'clone' && !O.all); if (CT) targets.push(CT); }
+    if (!targets.length || targets.every(CT => CT.vec && !CT.V.s.length && !CT.pix)) { toast('Rien à sculpter sur cette image : dessinez d\'abord'); return null; }
     const G = E.guide, mir = G && G.type === 'mirror' ? PA.Guides.mirrorFn(G) : null;
     const pen = e.pointerType === 'pen', press = ev => (O.press && pen ? clamp(ev.pressure || 0.5, 0.05, 1) : 1);
     const ops = [], base = { R, fall: O.fall, inv: O.inv, seed };
@@ -223,13 +328,22 @@
       const list = [{ ...base, ...ofs, t: tool, x, y, vx, vy, k }];
       if (mir) { const m = mir(x, y, 0), mv = mir(x + vx, y + vy, 0), mo = tool === 'clone' ? mir(x - ofs.ox, y - ofs.oy, 0) : null;
         list.push({ ...base, t: tool, x: m.x, y: m.y, vx: mv.x - m.x, vy: mv.y - m.y, k, inv: tool === 'twist' ? !O.inv : O.inv, ox: mo ? m.x - mo.x : 0, oy: mo ? m.y - mo.y : 0 }); }
-      for (const dd of list) { ops.push(dd); for (const T of targets) dab(T, dd); }
+      for (const dd of list) { ops.push(dd); for (const CT of targets) { if (CT.pix) dab(CT.pix, dd); if (CT.vec) vdab(CT, dd); } }
     };
-    const grabs = () => { const g = [{ x: d0.x, y: d0.y, dx: last.x - d0.x, dy: last.y - d0.y }]; if (mir) { const a = mir(d0.x, d0.y, 0), b = mir(last.x, last.y, 0); g.push({ x: a.x, y: a.y, dx: b.x - a.x, dy: b.y - a.y }); } return g; };
-    const show = () => { for (const T of targets) flush(T); E.redraw(); };
+    const centers = [{ x: d0.x, y: d0.y }]; if (mir) centers.push(mir(d0.x, d0.y, 0));
+    const grabs = () => { const g = [{ x: d0.x, y: d0.y, dx: last.x - d0.x, dy: last.y - d0.y }]; if (mir) { const a = centers[1], b = mir(last.x, last.y, 0); g.push({ x: a.x, y: a.y, dx: b.x - a.x, dy: b.y - a.y }); } return g; };
+    const doGrab = () => { const g = grabs(); for (const CT of targets) { if (CT.pix) grab(CT.pix, g, R, O.fall); if (CT.vec) vgrab(CT, g); } };
+    const show = () => { for (const CT of targets) { if (CT.vec) vshow(CT); else flush(CT.pix); } E.redraw(); };
     let last = { x: d0.x, y: d0.y }, lastDab = { x: d0.x, y: d0.y }, k = O.k * press(e), timer = null, raf = 0;
     SC.live = { x: d0.x, y: d0.y };
     const step = Math.max(1, R * (tool === 'push' ? 0.15 : 0.25));
+    let vc = null;
+    if (tool === 'grab') for (const CT of targets) if (CT.vec) vgrabInit(CT, centers, R, O.fall);
+    if (tool === 'clone') { // traits : copiés une fois, décalés ; pixels : recopiés au fil du geste
+      vc = [{ sx: SC.src.x, sy: SC.src.y, ox: ofs.ox, oy: ofs.oy }];
+      if (mir) { const a = mir(SC.src.x, SC.src.y, 0), b = centers[1]; vc.push({ sx: a.x, sy: a.y, ox: b.x - a.x, oy: b.y - a.y }); }
+      for (const CT of targets) if (CT.vec) vclone(CT, vc, R);
+    }
     if (['smooth', 'thick', 'strength', 'random', 'clone'].includes(tool)) put(d0.x, d0.y, 0, 0, k);
     if (tool === 'twist' || tool === 'pinch') {
       put(d0.x, d0.y, 0, 0, k);
@@ -239,20 +353,25 @@
     show();
     const finish = async (cancel) => {
       clearTimeout(timer); timer = null; cancelAnimationFrame(raf); SC.live = null;
-      if (tool === 'grab') { for (const T of targets) grab(T, grabs(), R, O.fall); }
-      for (const T of targets) flush(T);
-      if (cancel) { for (const T of targets) { if (T.box) { T.buf.set(T.orig); mark(T, 0, 0, T.W, T.H); flush(T); } } E.redraw(); return; }
+      if (tool === 'grab') doGrab();
+      if (cancel) {
+        for (const CT of targets) { if (CT.vec) vcancel(CT); else if (CT.pix.box) { CT.pix.buf.set(CT.pix.orig); mark(CT.pix, 0, 0, CT.pix.W, CT.pix.H); flush(CT.pix); } }
+        E.redraw(); return;
+      }
       const ents = [];
-      for (const T of targets) if (T.box) { ents.push(entry(T)); E.touched(T.fid, T.lid); }
+      for (const CT of targets) {
+        if (CT.vec) { const en = vdone(CT); if (en) ents.push(en); continue; }
+        flush(CT.pix); if (CT.pix.box) { ents.push(entry(CT.pix)); E.touched(CT.fid, CT.lid); }
+      }
       // plusieurs images : on rejoue le même geste sur les images voisines du ou des mêmes calques
-      if (O.frames && ents.length) await others(P, fr, targets.map(T => T.lid), tool === 'grab' ? { grab: grabs(), R, fall: O.fall } : { ops }, O, ents);
+      if (O.frames && ents.length) await others(P, fr, targets.map(CT => CT.lid), tool === 'grab' ? { grab: grabs(), centers, R, fall: O.fall } : { ops, vc, R }, O, ents);
       if (ents.length) E.push(compound(ents));
       E.redraw();
     };
     return {
       move(q, ev) {
         const d = E.toDoc(q.x, q.y); last = { x: d.x, y: d.y }; SC.live = last; k = O.k * press(ev);
-        if (tool === 'grab') { if (!raf) raf = requestAnimationFrame(() => { raf = 0; for (const T of targets) grab(T, grabs(), R, O.fall); show(); }); return; }
+        if (tool === 'grab') { if (!raf) raf = requestAnimationFrame(() => { raf = 0; doGrab(); show(); }); return; }
         if (tool === 'twist' || tool === 'pinch') { E.redraw(); return; }
         let dx = d.x - lastDab.x, dy = d.y - lastDab.y, L = Math.hypot(dx, dy);
         while (L >= step) {
@@ -273,11 +392,16 @@
     for (let y = 0; y < h; y++) { const s = ((y0 + y) * T.W + x0) * 4; b.set(T.orig.subarray(s, s + w * 4), y * w * 4); a.set(T.buf.subarray(s, s + w * 4), y * w * 4); }
     return { fid: T.fid, lid: T.lid, x: x0, y: y0, before: new ImageData(b, w, h), after: new ImageData(a, w, h) };
   }
+  // plusieurs cellules en une seule annulation (cellules à traits : leur propre entrée ; images : zone de pixels)
   function compound(ents) {
     const apply = async key => {
       const P = E.proj, i = P.frames.findIndex(f => f.id === ents[0].fid);
       if (i >= 0 && i !== E.fi) await E.gotoFrame(i, true);
-      for (const en of ents) { if (!P.frames.some(f => f.id === en.fid) || !P.layers.some(l => l.id === en.lid)) continue; await E.ensureFrame(en.fid); E.writable(en.fid, en.lid).getContext('2d').putImageData(en[key], en.x, en.y); E.touched(en.fid, en.lid); }
+      for (const en of ents) {
+        if (en.undo) { await en[key === 'before' ? 'undo' : 'redo'](false); continue; }
+        if (!P.frames.some(f => f.id === en.fid) || !P.layers.some(l => l.id === en.lid)) continue;
+        await E.ensureFrame(en.fid); E.writable(en.fid, en.lid).getContext('2d').putImageData(en[key], en.x, en.y); E.touched(en.fid, en.lid);
+      }
       E.redraw();
     };
     return { undo: () => apply('before'), redo: () => apply('after') };
@@ -294,11 +418,17 @@
         const f = P.frames[i], kf = O.ffall ? 1 - Math.abs(i - fi) / (n + 1) : 1;
         await E.ensureFrame(f.id);
         for (const lid of lids) {
-          const ce = E.cells.get(E.ckey(f.id, lid)); if (!ce || !ce.cv) continue;
-          const T = target(f.id, lid, ce.cv);
-          if (rec.grab) grab(T, rec.grab.map(g => ({ ...g, dx: g.dx * kf, dy: g.dy * kf })), rec.R, rec.fall);
-          else for (const d of rec.ops) dab(T, { ...d, k: d.k * kf });
-          flush(T); if (T.box) { ents.push(entry(T)); E.touched(f.id, lid); }
+          const CT = cellTarget(f.id, lid, false); if (!CT) continue;
+          if (rec.grab) {
+            const g = rec.grab.map(q => ({ ...q, dx: q.dx * kf, dy: q.dy * kf }));
+            if (CT.vec) { vgrabInit(CT, rec.centers, rec.R, rec.fall); vgrab(CT, g); }
+            if (CT.pix) grab(CT.pix, g, rec.R, rec.fall);
+          } else {
+            if (rec.vc && CT.vec) vclone(CT, rec.vc, rec.R);
+            for (const d of rec.ops) { const dd = { ...d, k: d.k * kf }; if (CT.pix) dab(CT.pix, dd); if (CT.vec) vdab(CT, dd); }
+          }
+          if (CT.vec) { const en = vdone(CT); if (en) ents.push(en); }
+          else { flush(CT.pix); if (CT.pix.box) { ents.push(entry(CT.pix)); E.touched(f.id, lid); } }
         }
         done++; if (prog) prog.set(done / list.length);
         await PA.nextFrame();

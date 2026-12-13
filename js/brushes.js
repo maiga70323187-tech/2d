@@ -3,7 +3,8 @@
 (function (PA) {
   const TAU = Math.PI * 2;
   // Générateur pseudo-aléatoire déterministe par trait (aperçus stables)
-  function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+  // son état (f.s) se lit et se remet : un trait retouché reprend le même hasard après la partie modifiée
+  function rng(seed) { const f = () => ((f.s = (f.s * 1664525 + 1013904223) >>> 0) / 4294967296); f.s = seed >>> 0 || 1; return f; }
   const VIVID = ['#FF4D6D', '#FFD23F', '#3BCEAC', '#4D96FF', '#B15EFF', '#FF8C42', '#7CFC00', '#FF66C4'];
 
   function dot(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, Math.max(r, 0.35), 0, TAU); ctx.fill(); }
@@ -13,7 +14,7 @@
   const B = [
     { id: 'pen', name: 'Stylo', size: [1, 80, 6], op: 1, sp: 0.08, pressure: true,
       stamp(c, x, y, r) { dot(c, x, y, r); } },
-    { id: 'pencil', name: 'Crayon à papier', size: [1, 24, 3], op: 0.9, sp: 0.2, pressure: true,
+    { id: 'pencil', rnd: true, name: 'Crayon à papier', size: [1, 24, 3], op: 0.9, sp: 0.2, pressure: true,
       stamp(c, x, y, r, st) {
         c.globalAlpha = 0.35; dot(c, x, y, r * 0.75); c.globalAlpha = 0.7;
         const n = Math.ceil(r * r * 1.6) + 2;
@@ -38,11 +39,11 @@
         g.addColorStop(0, `rgba(${st.rgb.r},${st.rgb.g},${st.rgb.b},0.16)`); g.addColorStop(1, `rgba(${st.rgb.r},${st.rgb.g},${st.rgb.b},0)`);
         const f = c.fillStyle; c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); c.fillStyle = f;
       } },
-    { id: 'spray', name: 'Bombe', size: [6, 200, 40], op: 1, sp: 0.15, pressure: true,
+    { id: 'spray', rnd: true, name: 'Bombe', size: [6, 200, 40], op: 1, sp: 0.15, pressure: true,
       stamp(c, x, y, r, st) { const n = Math.ceil(r * 0.7) + 3; for (let i = 0; i < n; i++) { const a = st.rand() * TAU, d = Math.sqrt(st.rand()) * r; const s = st.rand() < 0.2 ? 2 : 1.2; c.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, s, s); } } },
-    { id: 'stipple', name: 'Pointillé', size: [6, 160, 30], op: 1, sp: 0.5, pressure: false,
+    { id: 'stipple', rnd: true, name: 'Pointillé', size: [6, 160, 30], op: 1, sp: 0.5, pressure: false,
       stamp(c, x, y, r, st) { const n = 4 + Math.ceil(r / 8); for (let i = 0; i < n; i++) { const a = st.rand() * TAU, d = Math.sqrt(st.rand()) * r; dot(c, x + Math.cos(a) * d, y + Math.sin(a) * d, 0.8 + st.rand() * Math.max(1, r / 14)); } } },
-    { id: 'chalk', name: 'Craie', size: [4, 120, 22], op: 0.95, sp: 0.18, pressure: true,
+    { id: 'chalk', rnd: true, name: 'Craie', size: [4, 120, 22], op: 0.95, sp: 0.18, pressure: true,
       stamp(c, x, y, r, st) {
         const n = Math.ceil(r * r * 0.55) + 4;
         for (let i = 0; i < n; i++) { const a = st.rand() * TAU, d = Math.pow(st.rand(), 0.7) * r; c.globalAlpha = 0.25 + st.rand() * 0.6; c.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.4, 1.4); }
@@ -63,7 +64,7 @@
       stamp(c, x, y, r) { dot(c, x, y, r); } },
     { id: 'squares', name: 'Carrés', size: [2, 80, 12], op: 1, sp: 2.4, pressure: false,
       stamp(c, x, y, r, st) { c.save(); c.translate(x, y); c.rotate(st.angle); c.fillRect(-r, -r, r * 2, r * 2); c.restore(); } },
-    { id: 'sprinkles', name: 'Confettis', size: [6, 120, 30], op: 1, sp: 0.35, pressure: false, ownColor: true,
+    { id: 'sprinkles', rnd: true, name: 'Confettis', size: [6, 120, 30], op: 1, sp: 0.35, pressure: false, ownColor: true,
       stamp(c, x, y, r, st) {
         c.lineCap = 'round'; c.lineWidth = Math.max(1.5, r * 0.16);
         for (let i = 0; i < 2; i++) {
@@ -73,7 +74,7 @@
           c.beginPath(); c.moveTo(px - Math.cos(ang) * l / 2, py - Math.sin(ang) * l / 2); c.lineTo(px + Math.cos(ang) * l / 2, py + Math.sin(ang) * l / 2); c.stroke();
         }
       } },
-    { id: 'leaves', name: 'Feuillage', size: [6, 120, 30], op: 1, sp: 0.45, pressure: false,
+    { id: 'leaves', rnd: true, name: 'Feuillage', size: [6, 120, 30], op: 1, sp: 0.45, pressure: false,
       stamp(c, x, y, r, st) {
         const a = st.rand() * TAU, d = st.rand() * r * 0.8, s = r * (0.35 + st.rand() * 0.35);
         c.save(); c.translate(x + Math.cos(a) * d, y + Math.sin(a) * d); c.rotate(st.rand() * TAU);
@@ -86,7 +87,7 @@
         const nx = -Math.sin(st.angle), ny = Math.cos(st.angle);
         for (let i = 0; i < st.bristles.length; i++) { const o = st.bristles[i] * r; dot(c, x + nx * o, y + ny * o, Math.max(0.5, r * 0.045)); }
       } },
-    { id: 'fur', name: 'Fourrure', size: [6, 100, 24], op: 1, sp: 0.25, pressure: false,
+    { id: 'fur', rnd: true, name: 'Fourrure', size: [6, 100, 24], op: 1, sp: 0.25, pressure: false,
       stamp(c, x, y, r, st) {
         c.lineCap = 'round'; c.lineWidth = Math.max(1, r * 0.07);
         for (let i = 0; i < 3; i++) {
@@ -95,7 +96,7 @@
           c.beginPath(); c.moveTo(x + ox, y + oy); c.lineTo(x + ox + Math.cos(ang) * l, y + oy + Math.sin(ang) * l); c.strokeStyle = st.color; c.stroke();
         }
       } },
-    { id: 'grunge', name: 'Grunge', size: [6, 160, 34], op: 0.9, sp: 0.3, pressure: false,
+    { id: 'grunge', rnd: true, name: 'Grunge', size: [6, 160, 34], op: 0.9, sp: 0.3, pressure: false,
       stamp(c, x, y, r, st) {
         c.globalAlpha = 0.35 + st.rand() * 0.5; c.beginPath();
         const n = 7; for (let i = 0; i < n; i++) { const a = i / n * TAU, d = r * (0.4 + st.rand() * 0.6); const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; i ? c.lineTo(px, py) : c.moveTo(px, py); }
@@ -108,6 +109,8 @@
     { id: 'e-pixel', name: 'Gomme pixel', size: [1, 64, 6], op: 1, sp: 0, fixed: 1, pressure: false, pixel: true, stamp: B.find(b => b.id === 'pixel').stamp }
   ];
   const byId = {}; [...B, ...ERASERS].forEach(b => (byId[b.id] = b));
+  // contexte muet : fait avancer le hasard des tampons hors de la zone redessinée sans rien dessiner
+  const noop = () => { }, NULLC = { beginPath: noop, arc: noop, fill: noop, fillRect: noop, save: noop, restore: noop, translate: noop, rotate: noop, ellipse: noop, moveTo: noop, lineTo: noop, stroke: noop, quadraticCurveTo: noop, closePath: noop, createRadialGradient: () => ({ addColorStop: noop }) };
 
   /* ---------- Trait ---------- */
   class Stroke {
@@ -115,9 +118,12 @@
     constructor(o) {
       Object.assign(this, o);
       this.rgb = PA.hexToRgb(o.color);
-      this.rand = rng(o.seed || (Math.random() * 1e9));
+      this.seed = o.seed || ((Math.random() * 1e9) | 0) || 1;
+      this.rand = rng(this.seed);
+      this.rec = o.record ? [] : null; // chemin réel (après lissage et aimant) : x, y, pression, vitesse, épaisseur
       this.dist = 0; this.left = 0; this.last = null; this.sm = null; this.box = null; this.vp = 1;
       const nb = 7; this.bristles = Array.from({ length: nb }, (_, i) => (i / (nb - 1) - 0.5) * 1.8 + (this.rand() - 0.5) * 0.15);
+      this.st = { color: o.color, rgb: this.rgb, dist: 0, angle: 0, rand: this.rand, bristles: this.bristles, mirrored: false };
       const c = this.ctx; c.fillStyle = o.color; c.strokeStyle = o.color; c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
       c.imageSmoothingEnabled = !this.brush.pixel;
     }
@@ -136,19 +142,22 @@
       if (!b) this.box = { x0: x - pad, y0: y - pad, x1: x + pad, y1: y + pad };
       else { b.x0 = Math.min(b.x0, x - pad); b.y0 = Math.min(b.y0, y - pad); b.x1 = Math.max(b.x1, x + pad); b.y1 = Math.max(b.y1, y + pad); }
     }
-    stampAt(x, y, p, angle) {
-      const r = this.radius(p), c = this.ctx;
-      const st = { color: this.color, rgb: this.rgb, dist: this.dist, angle, rand: this.rand, bristles: this.bristles, mirrored: false };
-      c.fillStyle = this.color;
-      this.brush.stamp(c, x, y, r, st); this.extend(x, y, r * 1.6);
+    stampAt(x, y, p, angle, k = 1) {
+      const r = Math.max(this.radius(p) * k, 0.4), c = this.ctx, b = this.brush, st = this.st;
+      st.dist = this.dist; st.angle = angle; st.mirrored = !!this.mr;
+      const C = this.cull;
+      if (C) { const m = r * 1.6 + 2; if (x + m < C.x0 || x - m > C.x1 || y + m < C.y0 || y - m > C.y1) { if (b.rnd) b.stamp(NULLC, x, y, r, st); return; } }
+      if (b.ownColor) c.fillStyle = this.color; // les autres pinceaux ne changent pas la couleur de remplissage
+      b.stamp(c, x, y, r, st); if (!C) this.extend(x, y, r * 1.6);
       if (this.mirror) {
         const m = this.mirror(x, y, angle); st.mirrored = true; st.angle = m.angle;
-        c.fillStyle = this.color; this.brush.stamp(c, m.x, m.y, r, st); this.extend(m.x, m.y, r * 1.6);
+        if (b.ownColor) c.fillStyle = this.color; b.stamp(c, m.x, m.y, r, st); this.extend(m.x, m.y, r * 1.6);
       }
     }
     begin(x, y, p, t) {
       if (this.snap) ({ x, y } = this.snap(x, y));
-      this.sm = { x, y }; this.last = { x, y, p, t }; this.dist = 0; this.left = 0;
+      this.sm = { x, y }; this.last = { x, y, p, t, k: 1 }; this.dist = 0; this.left = 0;
+      if (this.rec) this.rec.push(x, y, p, this.vp, 1);
       this.stampAt(x, y, p, 0);
     }
     move(x, y, p, t, final) {
@@ -166,17 +175,24 @@
         const target = PA.clamp(1.25 - v * 0.28, 0.3, 1);
         this.vp += (target - this.vp) * 0.25;
       }
+      if (this.rec) this.rec.push(nx, ny, p, this.vp, 1);
+      this.seg(nx, ny, p, 1, t);
+    }
+    /* tampons le long du segment depuis le dernier point (k : facteur d'épaisseur, interpolé comme la pression) */
+    seg(nx, ny, p, k, t) {
+      const L = this.last, dx = nx - L.x, dy = ny - L.y, d = Math.hypot(dx, dy);
+      if (d < 0.01) { this.last = { x: nx, y: ny, p, t, k }; return; }
       const angle = Math.atan2(dy, dx);
       const step = this.brush.fixed || Math.max(0.5, this.size * this.brush.sp);
       let pos = step - this.left;
       while (pos <= d) {
         const f = pos / d;
         this.dist += step;
-        this.stampAt(L.x + dx * f, L.y + dy * f, PA.lerp(L.p, p, f), angle);
+        this.stampAt(L.x + dx * f, L.y + dy * f, PA.lerp(L.p, p, f), angle, L.k + (k - L.k) * f);
         pos += step;
       }
       this.left = d - (pos - step);
-      this.last = { x: nx, y: ny, p, t };
+      this.last = { x: nx, y: ny, p, t, k };
     }
     end() {
       if (this.last && this.sm) {
@@ -204,5 +220,36 @@
     c.globalAlpha = 1;
   }
 
-  PA.Brushes = { list: B, erasers: ERASERS, byId, Stroke, preview };
+  /* Rejoue un trait enregistré (it.p : x, y, pression, vitesse, épaisseur par point), à l'identique du tracé d'origine.
+     cull : zone à redessiner ; les tampons en dehors ne sont pas dessinés (le hasard avance quand même).
+     it.sy : points de reprise [indice, reste, distance, hasard]… : après ce point, le trait reprend exactement l'espacement
+     des tampons et le hasard qu'il avait avant une retouche (seule la partie retouchée change).
+     onPt(i, s) : appelé après chaque point (état du trait à cet endroit). */
+  function replay(ctx, it, cull, onPt) {
+    const brush = byId[it.b] || byId.pen, P = it.p, n = (P.length / 5) | 0; if (!n) return;
+    const s = new Stroke({ brush, ctx, color: it.e ? '#000000' : it.c, size: it.w, opacity: 1, stabilizer: 0, seed: it.sd });
+    s.cull = cull || null; s.mr = !!it.mr;
+    if (it.f && n > 2) { // forme pleine : l'intérieur sous le contour
+      ctx.beginPath(); for (let i = 0; i < n; i++) ctx[i ? 'lineTo' : 'moveTo'](P[i * 5], P[i * 5 + 1]); ctx.closePath(); ctx.fillStyle = it.c; ctx.fill();
+      if (it.f === 2) return; // remplissage seul
+    }
+    const sy = it.sy; let q = 0;
+    const at = i => {
+      if (sy && q < sy.length && sy[q] === i) { s.left = sy[q + 1]; s.dist = sy[q + 2]; s.rand.s = sy[q + 3]; q += 4; }
+      if (onPt) onPt(i, s);
+    };
+    s.vp = P[3]; s.sm = { x: P[0], y: P[1] }; s.last = { x: P[0], y: P[1], p: P[2], t: 0, k: P[4] }; s.dist = it.d0 || 0; s.left = 0;
+    s.stampAt(P[0], P[1], P[2], 0, P[4]); at(0);
+    for (let i = 1; i < n; i++) { const j = i * 5; s.vp = P[j + 3]; s.seg(P[j], P[j + 1], P[j + 2], P[j + 4], 0); at(i); }
+    if (it.cl && n > 2) { s.vp = P[3]; s.seg(P[0], P[1], P[2], P[4], 0); }
+  }
+  // état du trait après chaque point (reste avant le prochain tampon, distance, hasard), sans rien dessiner
+  const NOWHERE = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+  function phases(it) {
+    const n = (it.p.length / 5) | 0, ph = new Float64Array(n * 3);
+    replay(NULLC, it, NOWHERE, (i, s) => { ph[i * 3] = s.left; ph[i * 3 + 1] = s.dist; ph[i * 3 + 2] = s.rand.s; });
+    return ph;
+  }
+
+  PA.Brushes = { list: B, erasers: ERASERS, byId, Stroke, preview, replay, phases };
 })(window.PA);

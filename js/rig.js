@@ -222,7 +222,7 @@
   /* ======================= Interface : barre, outils, options ======================= */
   const TOOLS = {
     object: [['select', 'Sélection', 'hand'], ['move', 'Déplacer', 'move'], ['rotate', 'Pivoter', 'rotate'], ['scale', 'Échelle', 'selrect']],
-    draw: [['pen', 'Crayon', 'brush'], ['marker', 'Marqueur', 'edit'], ['line', 'Ligne', 'line'], ['rect', 'Rectangle', 'rect'], ['ellipse', 'Ellipse', 'circle'], ['fill', 'Remplir', 'fill'], ['erase', 'Gomme', 'eraser']],
+    draw: [['pen', 'Crayon', 'brush'], ['marker', 'Marqueur', 'edit'], ['line', 'Ligne', 'line'], ['rect', 'Rectangle', 'rect'], ['ellipse', 'Ellipse', 'circle'], ['diamond', 'Losange', 'shdiamond'], ['fill', 'Remplir', 'fill'], ['erase', 'Gomme', 'eraser']],
     sculpt: [['grab', 'Saisir', 'hand'], ['smooth', 'Lisser', 'wave'], ['thick', 'Épaisseur', 'line'], ['push', 'Pousser', 'move'], ['pinch', 'Pincer', 'zoomout'], ['twist', 'Torsion', 'rotate']],
     edit: [['select', 'Sélection', 'selrect'], ['move', 'Déplacer', 'move'], ['rotate', 'Pivoter', 'rotate'], ['scale', 'Échelle', 'zoomin']],
     armedit: [['select', 'Sélection', 'hand'], ['addbone', 'Tracer un os', 'bone']],
@@ -323,7 +323,7 @@
     if (S.overlay()) return S.overlay().op(p, e);
     if (m === 'object') return S.ops.object(p, e, t);
     if (!a) return null;
-    if (m === 'draw') return t === 'fill' ? S.ops.fill(p) : t === 'erase' ? S.ops.erase(p) : ['line', 'rect', 'ellipse'].includes(t) ? S.ops.shape(p, t) : S.ops.pen(p, e, t);
+    if (m === 'draw') return t === 'fill' ? S.ops.fill(p) : t === 'erase' ? S.ops.erase(p) : ['line', 'rect', 'ellipse', 'diamond'].includes(t) ? S.ops.shape(p, t) : S.ops.pen(p, e, t);
     if (m === 'sculpt') return S.ops.sculpt(p, t);
     if (m === 'edit') return a.kind === 'gp' ? S.ops.editGP(p, e, t) : a.kind === 'lat' ? S.ops.editLat(p, e, t) : S.ops.editImg(p);
     if (m === 'armedit') return S.ops.armedit(p, e, t);
