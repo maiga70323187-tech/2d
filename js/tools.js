@@ -185,11 +185,9 @@
   };
 
   /* ======================= Calques ======================= */
-  const MAX_LAYERS = 10;
   const Layers = {
     add(name, silent) {
       const P = E.proj;
-      if (P.layers.length >= MAX_LAYERS) { toast(`Maximum ${MAX_LAYERS} calques`); return null; }
       const L = { id: uid(), name: name || 'Calque ' + (P.layers.length + 1), visible: true, opacity: 1, locked: false, blend: 'source-over' };
       P.layers.splice(E.li + 1, 0, L); E.li = E.li + 1;
       Layers.changed(); if (!silent) toast(`« ${L.name} » ajouté`); return L;
@@ -205,7 +203,7 @@
       E.clearHistory(); Layers.changed(); return true;
     },
     async duplicate(i) {
-      const P = E.proj; if (P.layers.length >= MAX_LAYERS) return toast(`Maximum ${MAX_LAYERS} calques`);
+      const P = E.proj;
       await E.commitFloating();
       const L = P.layers[i], N = { ...L, id: uid(), name: L.name + ' (copie)' };
       if (L.rig) N.rig = PA.Char.cloneRig(L.rig); // calque personnage : clés et réglages indépendants

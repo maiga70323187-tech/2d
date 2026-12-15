@@ -1,5 +1,5 @@
 /* Pixanim – cache hors connexion */
-const CACHE = 'pixanim-v14';
+const CACHE = 'pixanim-v15';
 const FILES = ['./', './index.html', './css/app.css', './js/util.js', './js/store.js', './js/brushes.js', './js/color.js', './js/encoders.js', './js/editor.js', './js/vector.js', './js/skel.js', './js/tools.js', './js/timeline.js', './js/ui.js', './js/sculpt.js', './js/export.js', './js/montage-engine.js', './js/montage.js',
   './js/rig-core.js', './js/rig-io.js', './js/rig-char.js', './js/rig.js', './js/rig-ops.js', './js/rig-panels.js', './js/rig-menus.js', './js/rig-auto.js', './js/anim-link.js', './js/char-layer.js', './js/rig-guide.js', './js/app.js', './exemples/personnage-pieces-detachees.svg',
   './fonts/Poppins-Regular.ttf', './fonts/Poppins-Medium.ttf', './fonts/Poppins-SemiBold.ttf', './fonts/Poppins-Bold.ttf', './fonts/PatrickHand-Regular.ttf', './fonts/Caveat.ttf', './fonts/Bangers-Regular.ttf',

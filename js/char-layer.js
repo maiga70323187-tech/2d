@@ -8,7 +8,7 @@
   const { $, $$, esc, icon, toast, openSheet, closeSheet } = PA;
   const RG = PA.RG, E = PA.E, { mul, inv, ap, det, wrap } = RG.M;
   const C = PA.Char = { rev: 0, part: 'body', live: null, drag: null, clip: null };
-  const HIT = 26, MAX_LAYERS = 10;
+  const HIT = 26;
   const clone = o => JSON.parse(JSON.stringify(o));
   const lerp = (a, b, u) => a + (b - a) * u;
   const isChar = L => !!(L && L.rig && L.rig.ch);
@@ -447,7 +447,6 @@
   /* opt.src (calques transformés en personnage) : le personnage se pose exactement sur le dessin d'origine, au-dessus des calques sources, qui sont masqués */
   C.importInto = async (charId, opt = {}) => {
     const P = E.proj; if (!P) return; const src = opt.src || null;
-    if (P.layers.length >= MAX_LAYERS) return toast(`Maximum ${MAX_LAYERS} calques`);
     const R = await PA.DB.get('projects', charId); if (!R || R.type !== 'rig') return toast('Personnage introuvable');
     if (!(R.objs || []).some(o => o.kind === 'gp' || o.kind === 'img')) return toast('Ce personnage est vide');
     const prog = PA.progress('Import du personnage…'); let L, hid = false;
@@ -572,7 +571,6 @@
     });
   };
   async function convert(P, fid, list, hide) {
-    if (P.layers.length >= MAX_LAYERS) return toast(`Maximum ${MAX_LAYERS} calques dans l'animation : supprimez-en un d'abord`, 3500);
     let n = 1; try { n = (await PA.DB.all('projects')).filter(p => p.type === 'rig').length + 1; } catch (e) { }
     const def = list.length === 1 && !/^calque\s*\d*$/i.test(list[0].L.name) ? list[0].L.name : 'Personnage ' + n;
     const name = await PA.promptBox('Nom du personnage', def, 'Nom'); if (name === null || name === undefined) return;
