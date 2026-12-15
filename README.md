@@ -32,7 +32,7 @@ Application web d'animation 2D « flipbook », pensée d'abord pour le télépho
 | Règles | Droite, cercle, rectangle, symétrie (miroir), verrouillage |
 | Transformation | Déplacer, redimensionner, pivoter, miroirs, copier/coller, retirer un fond uni |
 | Images | Ajouter, dupliquer, insérer, copier/coller, déplacer, supprimer, effacer le calque |
-| Calques | Nombre illimité : visibilité, verrou, opacité, 10 modes de fusion, renommer, dupliquer, monter/descendre, fusionner |
+| Calques | Nombre illimité : visibilité, verrou, opacité, 10 modes de fusion, renommer, dupliquer, fusionner ; ordre de superposition : glisser la poignée d'un calque dans la liste (en haut = devant), ou ⋮ → Tout devant, Monter d'un cran, Descendre d'un cran, Tout derrière (annulable) |
 | Aides | Pelure d'oignon (avant/après, couleurs, opacité), grille, visionneuse plein écran |
 | Import | Image, photo, vidéo découpée en images sur un calque (rotoscopie) |
 | Timeline | Piste vidéo (vignettes des images) + jusqu'à 4 pistes audio ; défilement à la tête de lecture avec écoute, zoom (boutons, pincement, Ctrl + molette), lecture synchronisée |

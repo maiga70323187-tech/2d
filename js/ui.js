@@ -319,7 +319,7 @@
   function layersSheet() {
     const P = E.proj, fid = E.curFrame().id;
     const rows = P.layers.map((L, i) => ({ L, i })).reverse().map(({ L, i }) => `<div class="lyr ${i === E.li ? 'on' : ''}" data-l="${i}">
-        <canvas width="128" height="80"></canvas><button class="ln" data-act="sel">${esc(L.name)}<small>${L.rig ? 'Personnage · ' : ''}${Math.round(L.opacity * 100)} %${L.blend && L.blend !== 'source-over' ? ' · ' + (BLENDS.find(b => b[0] === L.blend) || [, ''])[1] : ''}</small></button>
+        <button class="ib lgrip" data-grip="${i}" aria-label="Glisser pour changer l'ordre">${icon('menu')}</button><canvas width="128" height="80"></canvas><button class="ln" data-act="sel">${esc(L.name)}<small>${L.rig ? 'Personnage · ' : ''}${Math.round(L.opacity * 100)} %${L.blend && L.blend !== 'source-over' ? ' · ' + (BLENDS.find(b => b[0] === L.blend) || [, ''])[1] : ''}</small></button>
         <button class="ib ${L.visible ? '' : 'off'}" data-act="vis" aria-label="Visibilité">${icon(L.visible ? 'eye' : 'eyeoff')}</button>
         <button class="ib ${L.locked ? 'on' : 'off'}" data-act="lock" aria-label="Verrouiller">${icon(L.locked ? 'lock' : 'unlock')}</button>
         <button class="ib" data-act="more" aria-label="Options du calque">${icon('more')}</button></div>`).join('');
@@ -336,6 +336,7 @@
       $('#lyChar', s).onclick = () => { closeSheet(); PA.Char.pick(); };
       $('#lyBgBtn', s).onclick = async () => { closeSheet(); const bg = await PA.App.pickBackground(P.bg); if (bg) { P.bg = bg; await E.buildBackground(); changed(); } };
       $('#lyBgVis', s).onclick = () => { P.bgVisible = P.bgVisible === false; changed(); E.drawStrip(); layersSheet(); };
+      gripDrag(s);
       s.onclick = async e => {
         const b = e.target.closest('[data-act]'); if (!b) return; const i = +b.closest('[data-l]').dataset.l, L = P.layers[i];
         if (b.dataset.act === 'sel') { E.li = i; UI.updateHeader(); layersSheet(); return; }
@@ -345,14 +346,42 @@
       };
     });
   }
+  UI.refreshLayers = () => { const s = $('#sheet'); if (s && !s.hidden && $('.lyr[data-l]', s)) layersSheet(); };
+  /* Glisser la poignée d'un calque pour le monter ou le descendre dans la liste (en haut = devant) */
+  function gripDrag(s) {
+    if (s._grip) return; s._grip = true;
+    s.addEventListener('pointerdown', e => {
+      const g = e.target.closest('[data-grip]'); if (!g) return;
+      e.preventDefault(); e.stopPropagation();
+      const row = g.closest('.lyr'), rows = $$('.lyr[data-l]', s), from = +g.dataset.grip, y0 = e.clientY, r0 = rows.indexOf(row);
+      const mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }), h = row.getBoundingClientRect().height + 6;
+      let pos = r0; row.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { }
+      const move = ev => {
+        const dy = ev.clientY - y0, my = mids[r0] + dy; row.style.transform = `translateY(${dy}px)`;
+        let p = r0; for (let k = 0; k < mids.length; k++) { if (dy > 0 && k > r0 && my > mids[k]) p = k; if (dy < 0 && k < r0 && my < mids[k] && k < p) p = k; }
+        pos = p;
+        rows.forEach((r, k) => { if (r === row) return; r.style.transform = k > r0 && k <= pos ? `translateY(${-h}px)` : k < r0 && k >= pos ? `translateY(${h}px)` : ''; });
+      };
+      const up = () => {
+        g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+        rows.forEach(r => { r.style.transform = ''; }); row.classList.remove('drag');
+        const n = E.proj.layers.length, to = n - 1 - pos; // la liste est affichée à l'envers (en haut = devant)
+        if (to !== from && PA.Layers.reorder(from, to)) toast(`« ${E.proj.layers[to].name} » : ${to === n - 1 ? 'tout devant' : to === 0 ? 'tout derrière' : (n - to) + 'e en partant du haut'}`, 1500);
+        layersSheet();
+      };
+      g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    });
+  }
   function layerMenu(i) {
     const P = E.proj, L = P.layers[i];
     openSheet(`<h3>${esc(L.name)}</h3>
       ${rangeRow('lOp', 'Opacité', Math.round(L.opacity * 100), 0, 100, v => v + ' %')}
       <div class="fld"><span>Mode de fusion</span><select id="lBl">${BLENDS.map(([v, n]) => `<option value="${v}" ${v === (L.blend || 'source-over') ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <button class="mi" data-m="ren">${icon('edit')}<span>Renommer</span></button>
-      <button class="mi" data-m="up">${icon('up')}<span>Monter</span></button>
-      <button class="mi" data-m="down">${icon('down')}<span>Descendre</span></button>
+      <button class="mi" data-m="top">${icon('up')}<span>Tout devant</span><small>au-dessus de tous les calques</small></button>
+      <button class="mi" data-m="up">${icon('up')}<span>Monter d'un cran</span></button>
+      <button class="mi" data-m="down">${icon('down')}<span>Descendre d'un cran</span></button>
+      <button class="mi" data-m="bottom">${icon('down')}<span>Tout derrière</span><small>juste devant l'arrière-plan</small></button>
       <button class="mi" data-m="dup">${icon('dup')}<span>Dupliquer le calque</span></button>
       ${L.rig ? '' : `<button class="mi" data-m="conv">${icon('rig')}<span>Transformer en personnage</span><small>pour ajouter un squelette</small></button>`}
       ${L.rig ? `<button class="mi" data-m="bake">${icon('brush')}<span>Convertir en dessin</span><small>pour retoucher au pinceau</small></button>` : `<button class="mi" data-m="merge">${icon('layers')}<span>Fusionner avec le calque du dessous</span></button>`}
@@ -367,6 +396,8 @@
         if (m === 'ren') { const n = await PA.promptBox('Renommer le calque', L.name); if (n) { L.name = n.slice(0, 30); E.dirtyMeta = true; E.saveSoon(); } return layerMenu(i); }
         if (m === 'up') { PA.Layers.move(i, 1); return layersSheet(); }
         if (m === 'down') { PA.Layers.move(i, -1); return layersSheet(); }
+        if (m === 'top') { PA.Layers.reorder(i, P.layers.length - 1); return layersSheet(); }
+        if (m === 'bottom') { PA.Layers.reorder(i, 0); return layersSheet(); }
         if (m === 'dup') { await PA.Layers.duplicate(i); return layersSheet(); }
         if (m === 'merge') { closeSheet(); await PA.Layers.mergeDown(i); return layersSheet(); }
         if (m === 'bake') { closeSheet(); await PA.Char.bakeLayer(L); return layersSheet(); }

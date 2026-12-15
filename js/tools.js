@@ -210,7 +210,17 @@
       for (const f of P.frames) { const c = E.cells.get(E.ckey(f.id, L.id)); if (c) E.cells.set(E.ckey(f.id, N.id), { cv: c.cv ? E.cloneCanvas(c.cv) : null, blob: c.blob, dirty: true }); PA.Vec.copyLayer(f.id, L.id, N.id); }
       P.layers.splice(i + 1, 0, N); E.li = i + 1; Layers.changed(); E.saveSoon();
     },
-    move(i, dir) { const P = E.proj, j = i + dir; if (j < 0 || j >= P.layers.length) return; [P.layers[i], P.layers[j]] = [P.layers[j], P.layers[i]]; if (E.li === i) E.li = j; else if (E.li === j) E.li = i; Layers.changed(); },
+    move(i, dir) { return Layers.reorder(i, i + dir); },
+    /* change la place d'un calque dans la superposition (0 = tout derrière) ; le calque actif reste le même ; annulable */
+    reorder(from, to) {
+      const P = E.proj; to = clamp(to, 0, P.layers.length - 1); if (from === to || from < 0 || from >= P.layers.length) return false;
+      const ids = () => P.layers.map(l => l.id), before = ids();
+      const apply = order => { const cur = P.layers[E.li]; P.layers.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); E.li = Math.max(0, P.layers.indexOf(cur)); Layers.changed(); PA.UI && PA.UI.refreshLayers && PA.UI.refreshLayers(); };
+      const cur = P.layers[E.li], [L] = P.layers.splice(from, 1); P.layers.splice(to, 0, L); E.li = Math.max(0, P.layers.indexOf(cur));
+      const after = ids(); Layers.changed();
+      E.push({ undo: async () => apply(before), redo: async () => apply(after) });
+      return true;
+    },
     async mergeDown(i) {
       const P = E.proj; if (i < 1) return toast('Aucun calque en dessous');
       const up = P.layers[i], lo = P.layers[i - 1];

@@ -580,3 +580,6 @@ svg.gdman{width:52px;height:56px;flex:none;fill:none;stroke:none}
 .srow .rsep{width:1px;height:auto;margin:6px 4px;background:#3a3a40}
 .srow .rtb[disabled]{opacity:.4}
 #optPill .tbl{font-size:12px;font-weight:600;color:var(--acc);padding:0 6px;align-self:center}
+.lyr .lgrip{width:28px;margin-right:-6px;color:#8d8d95;touch-action:none;cursor:grab}
+.lyr.drag{position:relative;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.5),inset 0 0 0 2px var(--acc);transition:none!important}
+.lyr[data-l]{transition:transform .12s}
