@@ -33,7 +33,7 @@
   UI.showOpts = show => { E.showOpts = show; $('#toolPill').hidden = show; $('#optPill').hidden = !show; if (show) UI.refreshOpts(); };
   UI.refreshOpts = () => {
     const p = $('#optPill'); if (p.hidden) return;
-    const t = E.tool, ic = { brush: 'brush', eraser: 'eraser', sculpt: 'sculpt', shape: 'shapes', lasso: 'lasso', fill: 'fill', text: 'text' }[t];
+    const t = E.tool, ic = { brush: 'brush', eraser: 'eraser', sculpt: 'sculpt', skel: 'bone', shape: 'shapes', lasso: 'lasso', fill: 'fill', text: 'text' }[t];
     let h = `<button class="tb on" data-o="back" aria-label="Outils">${icon(ic)}</button>`;
     if (t === 'brush' || t === 'eraser') {
       const s = E.brushSet();
@@ -45,6 +45,8 @@
       h += `<button class="tb" data-o="ssize" aria-label="Rayon et force"><span class="val">${O.r}</span></button>`;
       if (SC.hasInv(O.tool)) h += `<button class="tb ${O.inv ? 'on' : ''}" data-o="sinv" aria-label="Inverser l'effet">${icon(O.inv ? 'minus' : 'plus')}</button>`;
       h += `<button class="tb ${multi ? 'on' : ''}" data-o="sopt" aria-label="Options de sculpture">${icon('sliders')}</button>`;
+    } else if (t === 'skel') {
+      h += `<span class="tbl">Squelette</span><button class="tb" data-o="skopt" aria-label="Options du squelette">${icon('help')}</button>`;
     } else if (t === 'shape') {
       const O = E.opts.shape, s = E.brushSet();
       h += SHAPES.map(([k, n, i]) => `<button class="tb sm ${O.type === k ? 'on' : ''}" data-o="sh-${k}" aria-label="${n}">${icon(O.fill && k !== 'line' ? i + 'f' : i)}</button>`).join('') +
@@ -70,6 +72,7 @@
   /* Brosses de sculpture toujours visibles sous la barre d'outils (comme dans l'atelier Personnages) */
   UI.sculptRow = () => {
     const r = $('#sculptRow'); if (!r) return;
+    if (E.tool === 'skel' && E.proj && PA.Skel) { r.innerHTML = PA.Skel.row(); r.hidden = false; return; }
     const on = E.tool === 'sculpt' && !!E.proj && !(PA.Char && PA.Char.isChar(E.curLayer()));
     if (!on) { if (!r.hidden) { r.hidden = true; r.innerHTML = ''; } return; }
     const SC = PA.Sculpt, O = SC.opts();
@@ -94,6 +97,7 @@
     const t = E.tool;
     if (o.startsWith('sh-')) { E.opts.shape.type = o.slice(3); E.savePrefs(); return UI.refreshOpts(); }
     if (o === 'shopt') return shapeSheet();
+    if (o === 'skopt') { E.closePopover(); return PA.Skel.click('opt'); }
     if (o === 'back') { E.closePopover(); return UI.showOpts(false); }
     if (o === 'type') return brushSheet();
     if (o === 'size') return sizePopover();
@@ -302,7 +306,7 @@
       <li>Toucher l'image active dans la bande du bas : actions sur l'image (dupliquer, déplacer, supprimer…).</li>
       <li>Bouton ⤢ en haut : un doigt déplace le canevas ; « Recentrer » remet la vue à zéro.</li></ul>
       <h3>Au clavier</h3><ul>
-      <li>B pinceau · E gomme · S sculpture · U formes · L lasso · G remplissage · T texte</li><li>← → image précédente / suivante · N nouvelle image · Entrée lecture</li>
+      <li>B pinceau · E gomme · S sculpture · K squelette · U formes · L lasso · G remplissage · T texte</li><li>← → image précédente / suivante · N nouvelle image · Entrée lecture</li>
       <li>Ctrl+Z / Ctrl+Y annuler / rétablir · Ctrl+C / Ctrl+V copier / coller</li><li>[ ] taille du pinceau · O pelure d'oignon · 0 recentrer · Espace + glisser : déplacer</li></ul></div>`);
   }
   async function exportPNG() {
@@ -404,6 +408,7 @@
     $('#toolPill').onclick = e => { const b = e.target.closest('[data-tool]'); if (b) UI.selectTool(b.dataset.tool); };
     $('#optPill').onclick = e => { const b = e.target.closest('[data-o]'); if (b) onOpt(b.dataset.o, b); };
     $('#sculptRow').onclick = e => {
+      const kb = e.target.closest('[data-k]'); if (kb) { if (!kb.disabled) PA.Skel.click(kb.dataset.k); return; }
       const b = e.target.closest('[data-s]'); if (!b) return; const SC = PA.Sculpt, O = SC.opts();
       O.tool = b.dataset.s; E.savePrefs(); UI.refreshOpts(); UI.sculptRow();
       const T = SC.byId[O.tool];

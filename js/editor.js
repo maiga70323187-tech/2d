@@ -268,6 +268,7 @@
       if (E.opts.lasso.mode === 'rect') c.closePath(); c.stroke(); c.setLineDash([]);
     }
     if (E.tool === 'sculpt' && PA.Sculpt) PA.Sculpt.drawUI(c, hover);
+    if (E.tool === 'skel' && PA.Skel) PA.Skel.drawUI(c);
     if (hover && !stroke && (E.tool === 'brush' || E.tool === 'eraser')) {
       const r = (E.brushSet().size / 2) * E.view.s; c.beginPath(); c.arc(hover.x, hover.y, Math.max(2, r), 0, 7);
       c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.5; c.stroke(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 0.75; c.stroke();
@@ -419,6 +420,7 @@
     if (E.floating) { const a = floatingAction(p, d); if (a) return a; await commitFloating(); return null; }
     if (E.mode === 'picker') return { up: () => pickColor(d) };
     const L = curLayer();
+    if (E.tool === 'skel' && PA.Skel) { await ensureFrame(curFrame().id); return PA.Skel.action(e, d, p); }
     if (PA.Char && PA.Char.isChar(L)) return PA.Char.action(p, e);
     const needLayer = ['brush', 'eraser', 'fill', 'lasso', 'text', 'sculpt', 'shape'].includes(E.tool);
     if (needLayer && (L.locked || !L.visible)) { toast(L.locked ? 'Calque verrouillé' : 'Calque masqué'); return null; }
@@ -716,9 +718,9 @@
     invalidateFlat(fid);
   }
   function removeFrameCells(fid) { for (const L of E.proj.layers) { const k = ckey(fid, L.id); if (E.cells.has(k)) { E.cells.delete(k); E.pendingDel.add(k); } PA.Vec && PA.Vec.drop(fid, L.id); } E.flats.delete(fid); }
-  async function insertFrame(at, snaps, rec = true) {
+  async function insertFrame(at, snaps, rec = true, extra) {
     await commitFloating();
-    const f = { id: uid() }; E.proj.frames.splice(at, 0, f);
+    const f = { id: uid(), ...(extra || {}) }; E.proj.frames.splice(at, 0, f);
     if (snaps) restoreFrameCells(f.id, snaps);
     if (rec) push({
       undo: async () => { const i = E.proj.frames.findIndex(x => x.id === f.id); removeFrameCells(f.id); E.proj.frames.splice(i, 1); E.fi = clamp(E.fi, 0, E.proj.frames.length - 1); afterFrames(); },
@@ -728,7 +730,8 @@
   }
   E.addFrame = () => insertFrame(E.fi + 1);
   E.insertBefore = () => insertFrame(E.fi);
-  E.duplicateFrame = async () => { await ensureFrame(curFrame().id); return insertFrame(E.fi + 1, snapshotFrameCells(curFrame().id)); };
+  E.duplicateFrame = async () => { const cf = curFrame(); await ensureFrame(cf.id); return insertFrame(E.fi + 1, snapshotFrameCells(cf.id), true, cf.sk ? { sk: JSON.parse(JSON.stringify(cf.sk)) } : null); };
+  Object.assign(E, { insertFrameAt: insertFrame, snapshotFrameCells, restoreFrameCells, removeFrameCells });
   E.copyFrame = async () => { await ensureFrame(curFrame().id); E.frameClip = snapshotFrameCells(curFrame().id); toast('Image copiée'); };
   E.pasteFrame = async () => { if (!E.frameClip) return toast('Aucune image copiée'); return insertFrame(E.fi + 1, E.frameClip); };
   E.deleteFrame = async () => {
@@ -757,6 +760,7 @@
     if (PA.Vec && PA.Vec.clear(fr.id, L.id)) return;
     editLayer({ x0: 0, y0: 0, x1: E.proj.w, y1: E.proj.h }, c => c.clearRect(0, 0, E.proj.w, E.proj.h));
   };
+  E.afterFrames = () => afterFrames();
   async function afterFrames() { E.dirtyMeta = true; if (PA.Char && PA.Char.has(E.proj)) { PA.Char.rev++; E.flats.clear(); } drawStrip(); await ensureFrame(curFrame().id); redraw(); E.saveSoon(); PA.UI && PA.UI.updateHeader(); }
   E.afterFrames = afterFrames;
 
@@ -877,7 +881,7 @@
     if (mod && k === 'v') { e.preventDefault(); E.paste(); return; }
     if (mod) return;
     if (k === ' ') { spaceDown = true; e.preventDefault(); return; }
-    const map = { b: 'brush', e: 'eraser', s: 'sculpt', u: 'shape', l: 'lasso', g: 'fill', t: 'text' };
+    const map = { b: 'brush', e: 'eraser', s: 'sculpt', k: 'skel', u: 'shape', l: 'lasso', g: 'fill', t: 'text' };
     if (map[k]) { PA.UI.selectTool(map[k]); return; }
     if (k === 'arrowright' || k === '.') gotoFrame(E.fi + 1);
     else if (k === 'arrowleft' || k === ',') gotoFrame(E.fi - 1);
