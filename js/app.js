@@ -143,12 +143,31 @@
   async function importBackup() {
     const f = await PA.pickFile('.json,application/json'); if (!f) return;
     let data; try { data = JSON.parse(await f.text()); } catch (e) { return toast('Fichier illisible'); }
-    if (!data || data.format !== 'pixanim' || !data.project) return toast('Ce fichier n\'est pas une sauvegarde Pixanim');
-    const nid = uid(), entries = [];
-    for (const [k, u] of Object.entries(data.cells || {})) entries.push([nid + '/' + k, await PA.dataURLToBlob(u)]);
-    await PA.DB.putMany(entries);
-    const np3 = { ...data.project, id: nid, updated: Date.now() }; if (np3.type === 'rig') PA.RG.remapKeys(np3, data.project.id, nid); await PA.DB.put('projects', np3);
-    tab = 'projects'; nav = 'anim'; App.refresh(); toast('Projet importé');
+    if (!data || data.format !== 'pixanim' || !(data.project || Array.isArray(data.bundle))) return toast('Ce fichier n\'est pas une sauvegarde Pixanim');
+    const r = await importData(data);
+    tab = r.rigs && !r.anims ? 'rigs' : 'projects'; nav = 'anim'; App.refresh(); toast(r.n > 1 ? `${r.n} projets importés` : 'Projet importé');
+  }
+  // une sauvegarde (un projet) ou un lot { bundle: [{ project, cells }, …] } (ex. un personnage en plusieurs vues)
+  async function importData(data, prog) {
+    const list = Array.isArray(data.bundle) ? data.bundle : [data], r = { n: 0, rigs: 0, anims: 0 };
+    for (const it of list) {
+      if (!it || !it.project) continue;
+      const nid = uid(), entries = [];
+      for (const [k, u] of Object.entries(it.cells || {})) entries.push([nid + '/' + k, await PA.dataURLToBlob(u)]);
+      await PA.DB.putMany(entries);
+      const np3 = { ...it.project, id: nid, created: Date.now() - r.n, updated: Date.now() - r.n }; if (np3.type === 'rig') PA.RG.remapKeys(np3, it.project.id, nid); await PA.DB.put('projects', np3);
+      r.n++; if (np3.type === 'rig') r.rigs++; else r.anims++; if (prog) prog.set(r.n / list.length);
+    }
+    return r;
+  }
+  // personnage fourni avec l'app : 8 vues (face, 3/4, profils, dos), pièces PNG d'origine, rig prêt
+  async function boyExample() {
+    const prog = PA.progress('Import du garçon cartoon (8 vues)…');
+    try {
+      const res = await fetch('exemples/garcon-cartoon-8-vues.pixanim.json'); if (!res.ok) throw new Error('Exemple introuvable');
+      const r = await importData(await res.json(), prog); prog.close();
+      tab = 'rigs'; nav = 'anim'; App.refresh(); toast(`${r.n} vues prêtes : ouvrez-en une, puis « Animer dans un projet »`, 3500);
+    } catch (e) { prog.close(); console.error(e); toast(e.message || 'Import impossible'); }
   }
 
   function homeMenu() {
@@ -330,11 +349,12 @@
     const sm = t => `<br><small style="color:var(--mute);font-weight:400">${t}</small>`;
     openSheet(`<h3>Nouveau personnage</h3>
       <button class="mi" data-k="guide">${icon('sparkle')}<span>Créer mon personnage pas à pas <b class="new">CONSEILLÉ</b>${sm('Importez votre dessin, touchez les articulations, reliez les pièces, testez : pensé pour le téléphone')}</span></button>
+      <button class="mi" data-k="boy">${icon('rig')}<span>Garçon cartoon · 8 vues <b class="new">NOUVEAU</b>${sm('Face, trois-quarts, profils et dos : pièces assemblées et rig prêt')}</span></button>
       <button class="mi" data-k="tpl">${icon('rig')}<span>Personnage d'exemple « Awa »${sm('Prêt à animer : visage, paupières, bouche, bras et jambes')}</span></button>
       <button class="mi" data-k="auto">${icon('target')}<span>Rig automatique${sm('Placer des points de rig sur un SVG (version d\'essai)')}</span></button>
       <button class="mi" data-k="svg">${icon('upload')}<span>Atelier avancé depuis un SVG${sm('Chaque groupe devient un calque, squelette à construire soi-même')}</span></button>
       <button class="mi" data-k="blank">${icon('bone')}<span>Atelier avancé vierge${sm('Dessiner, construire le squelette, peindre les poids')}</span></button>`, s => {
-      s.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; closeSheet(); createRig(b.dataset.k); };
+      s.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; closeSheet(); if (b.dataset.k === 'boy') return boyExample(); createRig(b.dataset.k); };
     });
   }
   async function createRig(kind) {

@@ -592,13 +592,25 @@
     const pts = EV.imgs.get(o.id);
     if (!pts) { c.setTransform(...W); c.drawImage(img, -o.px, -o.py, o.w, o.h); c.restore(); return; }
     const cc = o.mesh.c, rr = o.mesh.r, sx = img.width / o.w, sy = img.height / o.h, rest = RG.meshRest(o);
+    // pièce qui suit un seul os (ou ne bouge pas) : la grille n'est qu'une transformation affine → une seule image, sans coutures
+    {
+      const n = rest.length, i1 = cc * 2, i2 = rr * (cc + 1) * 2;
+      const du = rest[i1] - rest[0], dv = rest[i2 + 1] - rest[1];
+      if (du && dv) {
+        const a = (pts[i1] - pts[0]) / du, b = (pts[i1 + 1] - pts[1]) / du, cq = (pts[i2] - pts[0]) / dv, dq = (pts[i2 + 1] - pts[1]) / dv;
+        const ex = pts[0] - a * rest[0] - cq * rest[1], ey = pts[1] - b * rest[0] - dq * rest[1];
+        let ok = true; for (let k = 0; k < n && ok; k += 2) ok = Math.abs(a * rest[k] + cq * rest[k + 1] + ex - pts[k]) < 0.05 && Math.abs(b * rest[k] + dq * rest[k + 1] + ey - pts[k + 1]) < 0.05;
+        if (ok) { c.setTransform(...W); c.transform(a, b, cq, dq, ex, ey); c.drawImage(img, -o.px, -o.py, o.w, o.h); c.restore(); return; }
+      }
+    }
+    const gpx = 0.6 / Math.sqrt(Math.abs(W[0] * W[3] - W[1] * W[2]) || 1);
     const tri = (a1, b1, c1) => {
       const u0 = (rest[a1] + o.px) * sx, v0 = (rest[a1 + 1] + o.py) * sy, u1 = (rest[b1] + o.px) * sx, v1 = (rest[b1 + 1] + o.py) * sy, u2 = (rest[c1] + o.px) * sx, v2 = (rest[c1 + 1] + o.py) * sy;
       const x0 = pts[a1], y0 = pts[a1 + 1], x1 = pts[b1], y1 = pts[b1 + 1], x2 = pts[c1], y2 = pts[c1 + 1];
       const d = (u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0); if (Math.abs(d) < 1e-9) return;
       const A2 = ((x1 - x0) * (v2 - v0) - (x2 - x0) * (v1 - v0)) / d, B2 = ((y1 - y0) * (v2 - v0) - (y2 - y0) * (v1 - v0)) / d;
       const C2 = ((x2 - x0) * (u1 - u0) - (x1 - x0) * (u2 - u0)) / d, D2 = ((y2 - y0) * (u1 - u0) - (y1 - y0) * (u2 - u0)) / d;
-      const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3, g = 0.6;
+      const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3, g = gpx;
       const ex = (x, y) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1; return [x + dx / l * g, y + dy / l * g]; };
       c.save(); c.setTransform(...W); c.beginPath(); const p0 = ex(x0, y0), p1 = ex(x1, y1), p2 = ex(x2, y2); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); c.closePath(); c.clip();
       c.transform(A2, B2, C2, D2, x0 - A2 * u0 - C2 * v0, y0 - B2 * u0 - D2 * v0); c.drawImage(img, 0, 0); c.restore();
