@@ -112,7 +112,13 @@ window.PA = window.PA || {};
   }
   const readAsDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
   const loadImage = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
-  async function dataURLToBlob(u) { const r = await fetch(u); return r.blob(); }
+  async function dataURLToBlob(u) {
+    // décodage direct (sans fetch) : marche aussi quand les requêtes sont bloquées
+    const i = u.indexOf(','), head = u.slice(5, i), b64 = /;base64/i.test(head), type = head.split(';')[0] || 'application/octet-stream';
+    if (!b64) return new Blob([decodeURIComponent(u.slice(i + 1))], { type });
+    const bin = atob(u.slice(i + 1)), a = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+    return new Blob([a], { type });
+  }
   const canvasToBlob = (c, type = 'image/png', q) => new Promise(res => c.toBlob(res, type, q));
 
   /* Téléchargement : capacité « downloads » de l'hôte si présente, sinon lien classique */

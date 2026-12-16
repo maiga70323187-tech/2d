@@ -164,8 +164,10 @@
   async function boyExample() {
     const prog = PA.progress('Import du garçon cartoon (8 vues)…');
     try {
-      const res = await fetch('exemples/garcon-cartoon-8-vues.pixanim.json'); if (!res.ok) throw new Error('Exemple introuvable');
-      const r = await importData(await res.json(), prog); prog.close();
+      // chargé comme script (et non par fetch) : fonctionne aussi là où les requêtes réseau sont bloquées
+      if (!window.PA_EX_BOY) await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'exemples/garcon-cartoon-8-vues.js'; sc.onload = ok; sc.onerror = () => ko(new Error('Exemple introuvable')); document.head.appendChild(sc); });
+      if (!window.PA_EX_BOY) throw new Error('Exemple introuvable');
+      const r = await importData(window.PA_EX_BOY, prog); prog.close(); window.PA_EX_BOY = null;
       tab = 'rigs'; nav = 'anim'; App.refresh(); toast(`${r.n} vues prêtes : ouvrez-en une, puis « Animer dans un projet »`, 3500);
     } catch (e) { prog.close(); console.error(e); toast(e.message || 'Import impossible'); }
   }
