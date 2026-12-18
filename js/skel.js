@@ -457,6 +457,26 @@
     set(after); E.push({ undo: async () => set(before), redo: async () => set(after) });
     toast(cur ? `Calque « ${L.name} » détaché` : `Calque « ${L.name} » attaché à l'os : il le suit en bloc (objet tenu en main)`, 2600);
   }
+  /* Image vide (nouvelle image) dont le squelette vient d'une image précédente : avant de poser, on y reprend le dessin
+     de cette image (calques déformables vides seulement). Plus besoin de redessiner ni de refaire le rig. */
+  SK.carry = async () => {
+    if (SK.mode !== 'pose' || !E.proj) return false;
+    const g = SK.get(); if (!g || g.own) return false;
+    const P = E.proj, fr = E.curFrame(), src = P.frames[g.from]; if (!src || src === fr) return false;
+    if (prepare(fr.id, cloneSk(g.sk)).length) return false; // l'image a déjà son propre dessin
+    await E.ensureFrame(src.id);
+    const ids = new Set(layersFor(P).map(L => L.id)), snaps = E.snapshotFrameCells(src.id).filter(x => ids.has(x.lid));
+    if (!snaps.length) return false;
+    const before = E.snapshotFrameCells(fr.id).filter(x => ids.has(x.lid)), fid = fr.id;
+    const put = list => {
+      for (const id of ids) { const k = E.ckey(fid, id); if (E.cells.has(k)) { E.cells.delete(k); E.pendingDel.add(k); } PA.Vec && PA.Vec.drop(fid, id); }
+      E.restoreFrameCells(fid, list); E.flats && E.flats.delete(fid); E.dirtyMeta = true; E.saveSoon(); E.redraw(); E.drawStrip && E.drawStrip();
+    };
+    put(snaps);
+    E.push({ undo: async () => put(before), redo: async () => put(snaps) });
+    toast(`Dessin de l'image ${g.from + 1} repris avec son squelette : posez-le`, 2200);
+    return true;
+  };
   async function nextFrame() {
     await E.duplicateFrame();
     toast('Image copiée avec son squelette : posez-la', 1800);

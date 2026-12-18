@@ -575,16 +575,16 @@
     const def = list.length === 1 && !/^calque\s*\d*$/i.test(list[0].L.name) ? list[0].L.name : 'Personnage ' + n;
     const name = await PA.promptBox('Nom du personnage', def, 'Nom'); if (name === null || name === undefined) return;
     const prog = PA.progress('Création du personnage…');
-    let R;
+    let R, fromSkel = false;
     try {
       R = RG.project({ name: (name || '').trim().slice(0, 40) || 'Personnage ' + n, w: P.w, h: P.h, fps: P.fps || 12 });
-      const entries = [], names = [];
+      const entries = [], names = [], objOf = new Map();
       // du calque du bas vers celui du haut : l'ordre d'empilement est conservé
       list.slice().reverse().forEach((r, z) => {
         const [x0, y0, x1, y1] = r.box, p = 2, a = Math.max(0, x0 - p), b = Math.max(0, y0 - p), w = Math.min(P.w, x1 + p) - a, h = Math.min(P.h, y1 + p) - b;
         const cv = PA.makeCanvas(w, h), c = cv.getContext('2d'); c.globalAlpha = r.L.opacity ?? 1; c.drawImage(r.cv, a, b, w, h, 0, 0, w, h);
         const key = `${R.id}/~img/${PA.uid()}`, nm = RG.uniqueName((r.L.name || 'Dessin').slice(0, 24), names); names.push(nm);
-        const o = RG.img(nm, key, w, h, a + w / 2, b + h / 2); o.z = z + 1; R.objs.push(o);
+        const o = RG.img(nm, key, w, h, a + w / 2, b + h / 2); o.z = z + 1; R.objs.push(o); objOf.set(r.L.id, o);
         entries.push([key, cv]);
       });
       const blobs = [];
@@ -592,11 +592,43 @@
       await PA.DB.putMany(blobs);
       R.active = R.objs[R.objs.length - 1].id;
       R.guide = { v: 1, step: 'joints', mode: null, joints: [], skip: [], links: {}, arm: null, n: 0, imgK: 1, returnTo: P.id, src: { layers: list.map(r => r.L.id), frame: fid, hide } };
+      // squelette déjà posé sur cette image (outil Squelette) : ses os deviennent les articulations, les calques attachés gardent leur os
+      fromSkel = skelJoints(P, fid, R.guide, objOf);
       await PA.DB.put('projects', R);
     } catch (e) { console.error(e); prog.close(); return toast('Transformation impossible'); }
     prog.close();
     await E.close();
-    try { await PA.Rig.open(R); await PA.Rig.saveNow(true); } catch (e) { console.error(e); toast('Ouverture de l\'atelier impossible'); PA.App.home(); }
+    try {
+      await PA.Rig.open(R); await PA.Rig.saveNow(true);
+      // squelette repris : on construit tout de suite (étape « Pièces »), rien à replacer
+      if (fromSkel && PA.Rig.GD && PA.Rig.builderActive && PA.Rig.builderActive()) { await PA.Rig.GD.click('next'); toast('Squelette de votre image repris : vérifiez les pièces, puis « Suivant »', 3500); }
+    } catch (e) { console.error(e); toast('Ouverture de l\'atelier impossible'); PA.App.home(); }
+  }
+  /* Os de l'outil Squelette (frame.sk) → articulations libres de l'assistant.
+     Un os = de son articulation de départ à son bout ; un os parti du bout de son parent y reste accroché. */
+  function skelJoints(P, fid, d, objOf) {
+    const fi = P.frames.findIndex(f => f.id === fid), g = PA.Skel && fi >= 0 ? PA.Skel.get(fi) : null;
+    if (!g || !g.sk.b.length) return false;
+    const B = g.sk.b, byId = new Map(B.map(b => [b.id, b])), J = [], r1 = v => Math.round(v * 10) / 10, near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 4;
+    let n = 0;
+    const add = (x, y, p, named) => { const j = { id: PA.uid(), k: null, x: r1(x), y: r1(y), p: p ? p.id : null }; if (named) j.n = ++n; J.push(j); return j; };
+    const head = new Map(), tail = new Map(), roots = B.filter(b => !b.p || !byId.has(b.p));
+    const R0 = add(roots[0].x, roots[0].y, null, false);
+    const headOf = b => {
+      if (head.has(b.id)) return head.get(b.id);
+      let j; const pb = b.p && byId.get(b.p);
+      if (!pb) j = near([b.x, b.y], [R0.x, R0.y]) ? R0 : add(b.x, b.y, R0, true);
+      else if (near([b.x, b.y], [pb.ex, pb.ey])) j = tailOf(pb);
+      else if (near([b.x, b.y], [pb.x, pb.y])) j = headOf(pb);
+      else j = add(b.x, b.y, tailOf(pb), true);
+      head.set(b.id, j); return j;
+    };
+    const tailOf = b => { if (tail.has(b.id)) return tail.get(b.id); const h = headOf(b), j = add(b.ex, b.ey, h, true); tail.set(b.id, j); return j; };
+    for (const b of B) tailOf(b);
+    d.mode = 'free'; d.joints = J; d.n = n; d.fromSkel = true;
+    // calques attachés en bloc à un os → la pièce suit cet os (nom de l'os construit : « os » + numéro de son bout)
+    for (const [lid, bid] of Object.entries(P.skBind || {})) { const o = objOf.get(lid), t = tail.get(bid); if (o && t) d.links[o.id] = 'os' + t.n; }
+    return true;
   }
   /* Les images copiées ne sont supprimées que si plus aucun calque ne les utilise */
   C.removed = async (P, L) => {

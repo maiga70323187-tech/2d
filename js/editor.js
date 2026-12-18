@@ -420,7 +420,7 @@
     if (E.floating) { const a = floatingAction(p, d); if (a) return a; await commitFloating(); return null; }
     if (E.mode === 'picker') return { up: () => pickColor(d) };
     const L = curLayer();
-    if (E.tool === 'skel' && PA.Skel) { await ensureFrame(curFrame().id); return PA.Skel.action(e, d, p); }
+    if (E.tool === 'skel' && PA.Skel) { await ensureFrame(curFrame().id); if (PA.Skel.carry) await PA.Skel.carry(); return PA.Skel.action(e, d, p); }
     if (PA.Char && PA.Char.isChar(L)) return PA.Char.action(p, e);
     const needLayer = ['brush', 'eraser', 'fill', 'lasso', 'text', 'sculpt', 'shape'].includes(E.tool);
     if (needLayer && (L.locked || !L.visible)) { toast(L.locked ? 'Calque verrouillé' : 'Calque masqué'); return null; }
@@ -728,7 +728,8 @@
     });
     E.fi = at; afterFrames(); return f;
   }
-  E.addFrame = () => insertFrame(E.fi + 1);
+  // avec l'outil Squelette, « + » reprend l'image (dessin et squelette) : on pose aussitôt, sans redessiner
+  E.addFrame = () => E.tool === 'skel' && PA.Skel && PA.Skel.get() ? E.duplicateFrame() : insertFrame(E.fi + 1);
   E.insertBefore = () => insertFrame(E.fi);
   E.duplicateFrame = async () => { const cf = curFrame(); await ensureFrame(cf.id); return insertFrame(E.fi + 1, snapshotFrameCells(cf.id), true, cf.sk ? { sk: JSON.parse(JSON.stringify(cf.sk)) } : null); };
   Object.assign(E, { insertFrameAt: insertFrame, snapshotFrameCells, restoreFrameCells, removeFrameCells });
